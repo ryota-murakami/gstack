@@ -1097,7 +1097,7 @@ took for granted, missing dependencies or sequencing issues, and strategic
 miscalibration (is this the right thing to build at all?). Be direct. Be terse. No
 compliments. Just the problems.
 
-Write Recommendation: <action> because <specific reason>; if no findings, explain why the plan is ready. End with exactly `VERDICT: CLEAN` (no findings) or `VERDICT: FINDINGS` as the last line.
+Write Recommendation: <action> because <specific reason>; if no findings, explain why the plan is ready. Keep the `Severity:`, `Recommendation:`, `because`, and `VERDICT:` marker text in literal English, even when the rest of the answer is localized. End with exactly `VERDICT: CLEAN` (no findings) or `VERDICT: FINDINGS` as the last line.
 
 
 THE PLAN:

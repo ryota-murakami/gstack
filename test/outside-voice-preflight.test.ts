@@ -13,7 +13,7 @@ import { expectMentions, expectTokens } from './helpers/prompt-structure';
 import { isolatedEnv } from './helpers/state-root-isolation';
 
 const ROOT = path.resolve(import.meta.dir, '..');
-const TEMP = fs.mkdtempSync(path.join(os.tmpdir(), 'gstack-outside-preflight-'));
+const TEMP = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'gstack-outside-preflight-')));
 afterAll(() => fs.rmSync(TEMP, { recursive: true, force: true }));
 
 test('adversarial outside failures retain the required native pass without duplicate dispatch', () => {
@@ -73,6 +73,7 @@ test('CEO and Eng describe the actual disabled route and completion validator', 
       expect(prompt.split('\n')[0]).toContain('.claude/skills/');
       expect(prompt).toContain('Write Recommendation: <action> because <specific reason>');
       expect(prompt).toContain(OUTSIDE_VERDICT_REQUEST);
+      expect(prompt).toContain('literal English');
       expectMentions(prompt, [['no', 'findings', 'explain']], 'prompt');
       const invocation = outsideVoiceInvocation(ctx);
       expect(invocation).toContain('missing Recommendation: <action> because <reason> markers');

@@ -1,0 +1,1 @@
+- **Outside reviews keep machine-readable verdict markers in English:** localized review rounds now ask second-model reviewers to preserve the `Severity:`, `Recommendation:`, `because`, and final `VERDICT:` lines literally, so automated review parsing does not miss findings when the surrounding review is written in another language.

@@ -157,7 +157,7 @@ echo ${status('completed')}`;
 }
 
 /** The reviewer's required last line: lib/outside-review-result.ts reads a review clean only from it. */
-export const OUTSIDE_VERDICT_REQUEST = 'End with exactly `VERDICT: CLEAN` (no findings) or `VERDICT: FINDINGS` as the last line.';
+export const OUTSIDE_VERDICT_REQUEST = 'Keep the `Severity:`, `Recommendation:`, `because`, and `VERDICT:` marker text in literal English, even when the rest of the answer is localized. End with exactly `VERDICT: CLEAN` (no findings) or `VERDICT: FINDINGS` as the last line.';
 /** The same line as the host agent is told to request it when it writes the prompt. */
 const VERDICT_LAST_LINE = '`VERDICT: CLEAN` or `VERDICT: FINDINGS` as the last line';
 

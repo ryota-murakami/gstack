@@ -3554,10 +3554,15 @@ on a train with gates on the base branch.
 ### `SHIP_BASE_RED_FIXER`
 
 **Meaning.** `ready --base-red` names no fixer, the receipt carries no
-`base_red` block, or the condition was classified on an older base.
+`base_red` block, the condition was classified on an older base, or the
+fixer's `--fixes-base-red` names a vitest FAIL spelling that is not a gate
+case key.
 
-**Fix.** Pass `--fixer <pr>` naming the PR whose merge fixes the cases; after
-a base move, run `gstack-base-red classify` and /gstack-ship again first.
+**Fix.** Pass `--fixer <pr>` naming the PR whose merge fixes the cases; copy
+the exact `red=` entries from `train verdict` into `--fixes-base-red` (a vitest
+`file > describe > case` name is normalized only when one record-bearing
+workflow gate can own it). After a base move, run `gstack-base-red classify`
+and /gstack-ship again first.
 
 <a id="queue-train-frozen"></a>
 ### `QUEUE_TRAIN_FROZEN`

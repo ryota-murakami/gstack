@@ -34,7 +34,10 @@ rules are docs/ship-policy.md#train-gates; this file is the order to do them in.
 READY with `gstack-ship-queue ready --pr <n> --no-screen` after /gstack-ship at the pinned head.
 There is no screen and no slot call. A lane whose /gstack-ship paused on a red base (its receipt
 carries `base_red`) READYs with `--base-red --fixer <fixer PR>` once the fixer lane READYs
-with `--fixes-base-red <case,...>`; it never merges the base or waits by hand.
+with `--fixes-base-red <case,...>`; it never merges the base or waits by hand. Copy `<case>` exactly
+from the train verdict's `red=` list. A vitest FAIL spelling (`file > describe > case`) is normalized
+when one record-bearing workflow gate can own it; otherwise READY refuses it rather than seating a
+train whose keys can never match.
 
 ## Controller loop
 

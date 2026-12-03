@@ -100,6 +100,35 @@ export function baseRedAdmission(slots: TrainSlot[], generic: boolean, explicit:
 const sameSet = (a: readonly string[], b: readonly string[]) => a.length === b.length && [...a].sort().join('\n') === [...b].sort().join('\n');
 
 /**
+ * Vitest's FAIL line (`<file> > <describe> > <case>`) is not the key a train
+ * gate prints: a record failure is `<workflow>:<file>.<describe> > <case>`.
+ * Normalize that spelling only when exactly one record-bearing workflow can
+ * own it; otherwise refuse fast, because the raw spelling can never match a
+ * gate key and the train would discover the typo only after its paid run.
+ */
+export function normalizeFixesBaseRedCases(cases: readonly string[], gates: readonly TrainGate[]): { cases: string[]; converted: string[] } | { error: string } {
+  const workflows = [...new Set(gates.flatMap(g => (g.kind === 'workflows' && g.record ? g.workflows : [])))];
+  const out: string[] = [];
+  const converted: string[] = [];
+  for (const name of cases) {
+    const m = /^(?:FAIL\s+)?(.+?\.(?:test|spec)\.(?:[cm]?[jt]sx?)) > (.+)$/.exec(name);
+    if (!m) { out.push(name); continue; }
+    const id = `${m[1]}.${m[2]}`;
+    if (workflows.length === 1) {
+      const key = `${workflows[0]}:${id}`;
+      out.push(key);
+      converted.push(`${name} -> ${key}`);
+      continue;
+    }
+    const why = workflows.length
+      ? `the record-bearing workflows are ambiguous (${workflows.join(', ')}); write <workflow>:${id}`
+      : 'this train declares no record-bearing workflow gate, so its red keys are job keys such as <workflow>/<job>, not vitest test names';
+    return { error: `${name} is a vitest FAIL name, not a gate case key: ${why}. Copy the exact red= entry from train verdict` };
+  }
+  return { cases: out, converted };
+}
+
+/**
  * The train verdict over its prefix verdicts. T0 red is red on main, unless slot 1 declares FIXES_BASE_RED and
  * T0's red cases are exactly those. Then the first non-green prefix decides: incomplete stops the train; red with
  * any later prefix green is unattributed (a repair or a new order, never an unchanged rebuild); otherwise its slot

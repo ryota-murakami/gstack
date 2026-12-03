@@ -27,7 +27,7 @@ import { git } from './ship-queue-gate';
 import { dispatchCi } from './ship-queue-dispatch-ci';
 import { recordVerdict, screenVerdict, verdictLines, type ScreenOutcome } from './ship-queue-screen';
 import { execFor, prInfo, repoSlug } from './ship-queue-train-github';
-import { bindTrainReceipt } from './ship-queue-train-gate';
+import { bindTrainReceipt, normalizeFixesBaseRedCases } from './ship-queue-train-gate';
 import { extractReceipt } from '../../lib/ship-receipt';
 import { loadReady, nowIso, persist, readyNoteUnpushed, readyPath, rebuildFromNotes, type ReadyReceipt, type ScreenChoice } from './ship-queue-train-record';
 import { baseOverlap, fetchBase, mergeCommit, outOk, outPending, outRefused, trainEnv, type TrainEnv, type TrainOut } from './ship-queue-train';
@@ -240,6 +240,15 @@ export async function trainReady(ctx: QueueContext, o: ReadyOptions): Promise<Tr
   if (o.baseRed && !o.baseRed.fixer) return outRefused({ code: 'SHIP_BASE_RED_FIXER', message: 'ready --base-red names no fixer: a conditional READY needs the PR whose merge fixes its cases' }, [], `${Q} ready --pr ${o.pr} --no-screen --base-red --fixer <pr>`, 'none');
   if (env.train.gates && o.screen === 'screen') return outRefused({ code: 'READY_SCREEN_CHOICE_REQUIRED', message: 'a train with gates has no paid screen; every prefix is gated at build' }, [], `${Q} ready --pr ${o.pr} --no-screen`, 'none');
   if (o.baseRed) return conditionalReady(env, o, []);
+  const fixerLines: string[] = [];
+  if (o.fixesBaseRed) {
+    const normalized = normalizeFixesBaseRedCases(o.fixesBaseRed, env.train.gates ?? []);
+    if ('error' in normalized) return outRefused({ code: 'SHIP_BASE_RED_FIXER', message: normalized.error }, [], `${Q} ready --pr ${o.pr} --no-screen --fixes-base-red <gate-case,...>`, 'none');
+    if (normalized.cases.join('\n') !== o.fixesBaseRed.join('\n')) {
+      o = { ...o, fixesBaseRed: normalized.cases };
+      fixerLines.push(`FIXES_BASE_RED_NORMALIZED: ${normalized.converted.join('; ')}`);
+    }
+  }
   const ciLines: string[] = [];
   if (o.dispatchCi && !o.dryRun) {
     const d = await dispatchCi(ctx, { pr: o.pr, pregate: o.pregate, ...o.dispatchCi });
@@ -309,7 +318,7 @@ export async function trainReady(ctx: QueueContext, o: ReadyOptions): Promise<Tr
   lines.splice(lines.findIndex(l => l.startsWith('READY ')) + 1, 0, screenLine(choice));
   const now = nowIso();
   const receipt: ReadyReceipt = { schema: 1, kind: 'ready', repo_key: env.repo.key, pr: o.pr, head, base_sha: baseSha, ready_at: prior?.ready_at ?? now, screen: choice, updated_at: now, ...(o.fixesBaseRed ? { fixes_base_red: o.fixesBaseRed } : {}), ...(plan.record ? { plan: plan.record } : {}) };
-  if (o.fixesBaseRed) lines.push(`FIXES_BASE_RED: ${o.fixesBaseRed.join(', ')} (T0 may be red on exactly these gate cases while this PR rides at slot 1)`);
+  if (o.fixesBaseRed) lines.push(...fixerLines, `FIXES_BASE_RED: ${o.fixesBaseRed.join(', ')} (T0 may be red on exactly these gate cases while this PR rides at slot 1)`);
   if (o.dryRun) return outOk([...lines, 'DRY-RUN: no READY receipt written, nothing dispatched'], `${Q} ready --pr ${o.pr} --${o.screen}${o.broad ? ' --broad' : ''}`, 'none');
   const refused = recordReceipt(env, receipt, lines, `${Q} ready --pr ${o.pr} --${o.screen}${o.broad ? ' --broad' : ''}${o.fixesBaseRed ? ` --fixes-base-red ${o.fixesBaseRed.join(',')}` : ''}`);
   if (refused) return refused;

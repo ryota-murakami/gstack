@@ -1,0 +1,1 @@
+- **Base-red fixer READYs catch vitest case names before the train runs:** `ready --fixes-base-red` now translates a vitest `file > describe > case` FAIL spelling into the exact gate key when one record-bearing workflow can own it, and refuses the spelling fast when no workflow or several workflows could, instead of seating a train whose keys can never match.

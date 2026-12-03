@@ -13,10 +13,11 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { EXIT } from '../../lib/headless-artifacts';
 import { TRAIN_GATES_KEY_VERSION, validatePolicy } from '../../lib/ship-policy';
-import { baseRedAdmission, classifyPrefixes, classifyWorkflowRun, commandReservation, concurrencyKeyed, gatedChain, parseTestRecord } from '../lib/ship-queue-train-gate';
+import { baseRedAdmission, classifyPrefixes, classifyWorkflowRun, commandReservation, concurrencyKeyed, gatedChain, normalizeFixesBaseRedCases, parseTestRecord } from '../lib/ship-queue-train-gate';
 import { pushMatchesPrefix, workflowFacts } from '../lib/ship-queue-train-init';
 import { fixesBaseRedCases } from '../lib/ship-queue-train-cli';
 import type { TrainSlot } from '../lib/ship-queue-train-record';
+import { CHECK_IDS } from '../../lib/pregate/index';
 import { BASE_POLICY, cleanup } from '../../test/helpers/restamp-fixture';
 import { line, nonceOf, openPr, queue, readyReceipt, repoKey, shippedBody, trainFixture, trainJson, TRAIN_POLICY, type TrainFixture } from '../../test/helpers/ship-queue-train-fixture';
 import { runBin } from '../../test/helpers/restamp-fixture';
@@ -171,6 +172,14 @@ describe('prefix verdicts', () => {
   test('a JUnit case name with XML character references reads as the name a READY declares (#4569)', () => {
     const xml = '<testsuite><testcase classname="cancel.test.ts" name="saves, and the create saves before the cancel writes &gt; it&apos;s &#x2192; done &amp; &#44;"><failure/></testcase></testsuite>';
     expect(parseTestRecord([{ name: 'r.xml', text: xml }])!.failed).toEqual(["cancel.test.ts.saves, and the create saves before the cancel writes > it's \u2192 done & ,"]);
+  });
+  test('vitest FAIL names normalize to the one record workflow gate key; ambiguous or recordless gates refuse fast (#4982)', () => {
+    const recorded = [{ ...WORKFLOWS_GATE, record: 'test-results' }];
+    expect(normalizeFixesBaseRedCases(['src/a.test.ts > suite > saves'], recorded)).toEqual({ cases: ['ci.yml:src/a.test.ts.suite > saves'], converted: ['src/a.test.ts > suite > saves -> ci.yml:src/a.test.ts.suite > saves'] });
+    expect(normalizeFixesBaseRedCases(['FAIL  src/a.test.ts > saves', 'ci.yml:src/b.test.ts.other'], recorded)).toMatchObject({ cases: ['ci.yml:src/a.test.ts.saves', 'ci.yml:src/b.test.ts.other'] });
+    expect(normalizeFixesBaseRedCases(['src/a.test.ts > saves'], [WORKFLOWS_GATE])).toMatchObject({ error: expect.stringContaining('no record-bearing workflow gate') });
+    const two = [{ ...WORKFLOWS_GATE, workflows: ['ci.yml'], record: 'r' }, { ...WORKFLOWS_GATE, workflows: ['web.yml'], record: 'r' }];
+    expect(normalizeFixesBaseRedCases(['src/a.test.ts > saves'], two)).toMatchObject({ error: expect.stringContaining('<workflow>:src/a.test.ts.saves') });
   });
   test('--fixes-base-red-file names cases that hold a comma, one per line; the comma list and the errors are unchanged (#4569)', () => {
     const d = fs.mkdtempSync(path.join(os.tmpdir(), 'gstack-fixes-red-'));
@@ -423,6 +432,31 @@ describe('base-red READYs and their train', () => {
     openPr(evals, '5', { changelog: false });
     expect(queue(evals, ['ready', '--pr', '5', '--no-screen', '--base-red', '--fixer', '7']).err).toContain('(QUEUE_BASE_RED_NO_TRAIN)');
   }, 300_000);
+
+  test('ready --fixes-base-red normalizes a vitest FAIL name into the recorded gate key, and a recordless gate refuses it fast (#4982)', () => {
+    const pregateFor = (fx: TrainFixture, head: string) => {
+      fx.write(d => { d.ci[head] = [{ status: 'completed', conclusion: 'success' }]; });
+      const tree = runBin(fx.repo, 'gstack-wtree', []).out.trim();
+      const file = path.join(fx.repo.root, 'pregate.json');
+      fs.writeFileSync(file, JSON.stringify({ schema_version: 1, tree, head, verdict: 'pass', checks: CHECK_IDS.map(id => ({ id, status: 'pass' })) }));
+      return file;
+    };
+    const recordedPolicy = policyWith({ ...GENERIC, gates: [{ ...WORKFLOWS_GATE, record: 'test-results' }] });
+    const fx = trainFixture(recordedPolicy, 'gstack-train-generic-'); fixtures.push(fx); wrap(fx);
+    const head = openPr(fx, '7', { changelog: false });
+    const ok = queue(fx, ['ready', '--pr', '7', '--pregate', pregateFor(fx, head), '--no-screen', '--fixes-base-red', 'src/a.test.ts > suite > saves']);
+    expect(ok.status, ok.err + ok.out).toBe(EXIT.ok);
+    expect(ok.out).toContain('FIXES_BASE_RED_NORMALIZED: src/a.test.ts > suite > saves -> ci.yml:src/a.test.ts.suite > saves');
+    expect(JSON.parse(fs.readFileSync(readyFile(fx, '7', head), 'utf8')).fixes_base_red).toEqual(['ci.yml:src/a.test.ts.suite > saves']);
+
+    const plain = trainFixture(policyWith(GENERIC), 'gstack-train-generic-'); fixtures.push(plain); wrap(plain);
+    const plainHead = openPr(plain, '7', { changelog: false });
+    const refused = queue(plain, ['ready', '--pr', '7', '--pregate', pregateFor(plain, plainHead), '--no-screen', '--fixes-base-red', 'src/a.test.ts > suite > saves']);
+    expect(refused.status).toBe(EXIT.refused);
+    expect(refused.err).toContain('is a vitest FAIL name, not a gate case key');
+    expect(refused.err).toContain('(SHIP_BASE_RED_FIXER)');
+    expect(fs.existsSync(readyFile(plain, '7', plainHead))).toBe(false);
+  }, 120_000);
 
   test('a fixer at slot 1 lets T0 be red on exactly its cases; the conditional slot lands only through an update commit; watch --land lands every landable slot', () => {
     const fx = trainFixture(policyWith(GENERIC), 'gstack-train-generic-'); fixtures.push(fx); wrap(fx);

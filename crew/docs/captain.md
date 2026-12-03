@@ -789,7 +789,10 @@ The controller's loop shortens to `train build --prs <pins>`, then
 the verdict and lands each landable slot in order. Lanes READY with
 `ready --pr <n> --no-screen`; there is no screen and no slot call. A lane whose
 /gstack-ship paused on a red base READYs with `--base-red --fixer <pr>`, its fixer with
-`--fixes-base-red <cases>`, and the train seats the fixer at slot 1. The `update` commit `train land` pushes to a PR
+`--fixes-base-red <cases>`, and the train seats the fixer at slot 1. The exact case keys are the train verdict's
+`red=` entries (`<workflow>/<job>` for a failed job, or `<workflow>:<test id>` from the record artifact); a vitest
+`file > describe > case` FAIL name is normalized only when one record-bearing workflow gate can own it, and otherwise
+refused at READY instead of after the train's paid run. The `update` commit `train land` pushes to a PR
 branch (the gated tree on [pin, main]) is the one exception to CREW rule 14's "never merge
 the base into a PR": it is tool-made, recorded before the push, and pushed under the pin's
 lease, like a stamped train's stamp commit. A peer crew

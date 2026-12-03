@@ -189,8 +189,8 @@ export const RELEASE_RESULT_CODES = {
   },
   SHIP_BASE_RED_FIXER: {
     anchor: 'ship-base-red-fixer', doc: 'crew/docs/troubleshooting.md',
-    summary: 'ready --base-red names no fixer PR, or the receipt\'s base-red condition no longer matches the base: a conditional READY needs an owner for its condition and a current classification',
-    fix: 'pass --fixer <pr> naming the open PR whose merge fixes the cases; when the base moved, rerun gstack-base-red classify (and /gstack-ship) first',
+    summary: 'ready --base-red names no fixer PR, the receipt\'s base-red condition no longer matches the base, or a fixer READY names a vitest FAIL spelling that is not a gate case key',
+    fix: 'pass --fixer <pr> naming the open PR whose merge fixes the cases and copy the exact red= gate keys from train verdict; when the base moved, rerun gstack-base-red classify (and /gstack-ship) first',
   },
   QUEUE_TRAIN_FROZEN: {
     anchor: 'queue-train-frozen', doc: 'crew/docs/troubleshooting.md',

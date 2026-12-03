@@ -1,0 +1,1 @@
+- **Release titles follow the repository product:** `release-cut` now derives the product name from the repository for tag messages and GitHub release titles instead of calling every release `gstack`, falling back to `gstack` only when no repository name is available.

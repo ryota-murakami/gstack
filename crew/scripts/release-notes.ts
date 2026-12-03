@@ -31,7 +31,7 @@ export interface FragmentSource { pr: number | null; files: string[]; changes: C
 /** The commit that added a version's heading: its pull request (null for a release commit), its files, and the fragments it folded in path order. */
 export interface VersionSource { pr: number | null; files: string[]; fragments: FragmentSource[] }
 export interface NotesSources { versions: Record<string, VersionSource> }
-export interface NotesInput { repo: string; version: string; date: string; prevVersion: string | null; prevTag: string | null; entries: ChangelogEntry[]; hotfix: boolean; first?: boolean; exception?: Exception | null; sources?: NotesSources }
+export interface NotesInput { repo: string; version: string; date: string; prevVersion: string | null; prevTag: string | null; entries: ChangelogEntry[]; hotfix: boolean; first?: boolean; exception?: Exception | null; sources?: NotesSources; product?: string }
 export type Notes = { ok: true; body: string; versions: number } | { ok: false; why: string };
 type Group = 'new' | 'fix' | 'maintainers';
 
@@ -204,7 +204,7 @@ export function releaseNotes(n: NotesInput): Notes {
   const changelogUrl = 'https://github.com/' + n.repo + '/blob/v' + n.version + '/CHANGELOG.md';
   const plural = span.length === 1 ? '' : 's';
   const render = (omitted: number) => [
-    '## gstack v' + n.version + (kind === 'regular' ? '' : ' (' + kind + ' release)'),
+    '## ' + (n.product ?? 'gstack') + ' v' + n.version + (kind === 'regular' ? '' : ' (' + kind + ' release)'),
     '',
     ...(n.exception ? ['**' + KIND_LABEL[n.exception.kind] + ' release:** `' + n.exception.reason + '` (verified: ' + n.exception.evidence + '). Every version since the previous release ships with it.', ''] : []),
     ...(n.first || !n.prevVersion ? ['First tagged release: the ' + span.length + ' version' + plural + (n.prevVersion ? ' since v' + n.prevVersion : '') + '; the [full changelog](' + changelogUrl + ') has every earlier one.', ''] : []),

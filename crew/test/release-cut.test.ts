@@ -15,7 +15,7 @@ import { PR303, PR303_RERUN_PASSED, ciRest, ciShimCases, type CiAtCommit } from 
 import { gitFixtureTemplate, rebindGitDir } from '../../test/helpers/git-fixture-template';
 import {
   BACKSTOP_CHECK, CUT_WORKFLOW, FLOOR_HOURS, NEVER_GATING_WORKFLOWS, NOTES_CAP, NOTES_REF, REQUIRED_CHECK, SCHEDULED_GRACE_HOURS, changelogEntries, compareVersions, cutRelease, describePlan, floorStatus,
-  gateVerdict, gitIn, planRelease, readTrainNotes, releaseNotes, sanitizeReason, stableMovedAt, verifyRegression, verifySecurity, type Gh, type Git, type TrainEvidence,
+  gateVerdict, gitIn, planRelease, readTrainNotes, releaseNotes, releaseProduct, sanitizeReason, stableMovedAt, verifyRegression, verifySecurity, type Gh, type Git, type TrainEvidence,
 } from '../scripts/release-cut';
 import { changeLine, changeSources, changesIn, type NotesSources } from '../scripts/release-notes';
 import { BENCHMARK, waiverFromTag } from '../lib/release-benchmark';
@@ -617,6 +617,14 @@ describe('release-cut: train evidence gates a commit whose backstop never settle
   });
 });
 
+  test('the printed product name comes from the target repository, with gstack as the empty-name fallback', () => {
+    expect(releaseProduct('garrytan/gstack')).toBe('gstack');
+    expect(releaseProduct('team/private-tool')).toBe('private-tool');
+    expect(releaseProduct('team/private-tool.git')).toBe('private-tool');
+    expect(releaseProduct('')).toBe('gstack');
+  });
+
+
 describe('release-cut: cutting, hotfixes and the forward-only stable', () => {
   // Value: protects=a benchmark waiver cutRelease writes into the annotated tag is the one waiverFromTag reads back, so a retry of a half-finished cut is not
   // held again; fails_when=the tag message's waiver label or layout drifts from the reader's pattern; why_new=the waiverFromTag test parses a hand-written
@@ -638,6 +646,7 @@ describe('release-cut: cutting, hotfixes and the forward-only stable', () => {
     expect(first.ok).toBe(true);
     if (!first.ok) return;
     expect(first.plan.sha).toBe(f.shas['1.0.3']);
+    expect(first.plan.product).toBe('r');
     const cut = cutRelease(first.plan, { repo: f.repo, git: f.git, gh: f.gh, notesDir: f.base });
     expect(cut.ok, cut.lines.join('\n')).toBe(true);
     expect(cut.lines).toEqual(['TAG: v1.0.3 -> ' + f.shas['1.0.3']!.slice(0, 12) + ' pushed', 'STABLE: none -> ' + f.shas['1.0.3']!.slice(0, 12), 'RELEASE: v1.0.3 published https://github.com/o/r/releases/tag/v1.0.3']);
@@ -646,6 +655,8 @@ describe('release-cut: cutting, hotfixes and the forward-only stable', () => {
     expect(git(f.origin, 'cat-file', '-t', 'v1.0.3')).toBe('tag');
     const create = f.state.calls.find(c => c[0] === 'release' && c[1] === 'create')!;
     expect(create).toContain('--verify-tag');
+    expect(create[create.indexOf('--title') + 1]).toBe('r v1.0.3');
+    expect(git(f.origin, 'cat-file', '-p', 'v1.0.3')).toContain('r v1.0.3 (regular release)');
     expect(fs.readFileSync(create[create.indexOf('--notes-file') + 1]!, 'utf8')).toContain('Fourth trims the preamble.');
 
     f.refresh();
@@ -661,7 +672,7 @@ describe('release-cut: cutting, hotfixes and the forward-only stable', () => {
     expect(promo.plan.hotfix).toBe(true);
     expect(promo.plan.prevStable).toBe(f.shas['1.0.3']);
     expect(promo.plan.prevTag).toBe('v1.0.3');
-    expect(promo.plan.notes).toContain('## gstack v1.0.4 (hotfix release)');
+    expect(promo.plan.notes).toContain('## r v1.0.4 (hotfix release)');
     expect(promo.plan.notes).not.toContain('First tagged release');
     expect(promo.plan.notes).toContain('compare/v1.0.3...v1.0.4');
     expect(promo.plan.notes).toContain('- Hotfix: the lease never blocks.');
@@ -879,7 +890,7 @@ describe('release-cut: the 72-hour floor', () => {
     if (!schedEarly.ok) { expect(schedEarly.code).toBe('REFUSED_FLOOR'); expect(schedEarly.message).toContain('a scheduled run needs 69 h (72 h less 3 h cron grace)'); }
     const schedOk = plan(FLOOR_HOURS - SCHEDULED_GRACE_HOURS, true);
     expect(schedOk.ok, JSON.stringify(schedOk)).toBe(true);
-    if (schedOk.ok) expect(schedOk.plan.notes).toContain('## gstack v1.0.4\n');
+    if (schedOk.ok) expect(schedOk.plan.notes).toContain('## r v1.0.4\n');
     const handInGrace = plan(70);
     expect(handInGrace.ok).toBe(false);
     if (!handInGrace.ok) expect(handInGrace.code).toBe('REFUSED_FLOOR');
@@ -1083,14 +1094,14 @@ describe('release-cut: the security exception', () => {
     expect(verified.plan.exception).toEqual({ kind: 'security', reason, evidence: 'commit ' + fix.slice(0, 12) + ' names GHSA-2345-cfgh-jmpq' });
     expect(verified.plan.floor.verdict).toBe('security');
     expect(verified.plan.ridingAlong).toBe(0);
-    expect(verified.plan.notes).toContain('## gstack v1.0.4 (security release)\n\n**Security release:** \`' + reason + '\` (verified: commit ' + fix.slice(0, 12) + ' names GHSA-2345-cfgh-jmpq).');
+    expect(verified.plan.notes).toContain('## r v1.0.4 (security release)\n\n**Security release:** \`' + reason + '\` (verified: commit ' + fix.slice(0, 12) + ' names GHSA-2345-cfgh-jmpq).');
     expect(describePlan(verified.plan, false)).toEqual(expect.arrayContaining(['SECURITY: `' + reason + '` (verified: commit ' + fix.slice(0, 12) + ' names GHSA-2345-cfgh-jmpq)', 'RIDING_ALONG: 0 other versions ship with the fix']));
 
     // The release step fails; a scheduled retry with no --security finishes it with the same reason, read back from the tag.
     f.state.createFails = 'v1.0.4';
     expect(cutRelease(verified.plan, { repo: f.repo, git: f.git, gh: f.gh, notesDir: f.base }).ok).toBe(false);
     delete f.state.createFails;
-    expect(git(f.origin, 'cat-file', '-p', 'v1.0.4')).toContain('gstack v1.0.4 (security release)\n\nSecurity: ' + reason + '\nVerified: commit ' + fix.slice(0, 12));
+    expect(git(f.origin, 'cat-file', '-p', 'v1.0.4')).toContain('r v1.0.4 (security release)\n\nSecurity: ' + reason + '\nVerified: commit ' + fix.slice(0, 12));
     f.refresh();
     const retry = planRelease({ repo: f.repo, ref: fix, git: f.git, gh: f.gh, now, scheduled: true });
     expect(retry.ok, JSON.stringify(retry)).toBe(true);
@@ -1113,7 +1124,7 @@ describe('release-cut: the security exception', () => {
     if (!next.ok) return;
     expect(next.plan.exception).toBeNull();
     expect(next.plan.prevTag).toBe('v1.0.4');
-    expect(next.plan.notes).toContain('## gstack v1.0.6\n');
+    expect(next.plan.notes).toContain('## r v1.0.6\n');
     expect(next.plan.ridingAlong).toBe(1);
     expect(next.plan.notes).toContain('compare/v1.0.4...v1.0.6');
     expect(next.plan.notes).not.toContain('Hardens tar extraction.');
@@ -1221,14 +1232,14 @@ describe('release-cut: the regression exception', () => {
     const evidence = '#91 carries the regression label and commit ' + fix.slice(0, 12) + ' references it; v1.0.3 (' + f.shas['1.0.3']!.slice(0, 12) + ') is an earlier stable release';
     expect(verified.plan.exception).toEqual({ kind: 'regression', reason, evidence });
     expect(verified.plan.floor).toEqual({ verdict: 'regression', line: 'FLOOR: bypassed by the regression exception (stable moved to v1.0.4 at ' + isoZ(moved.at) + ', 1.0 h ago)' });
-    expect(verified.plan.notes).toContain('## gstack v1.0.5 (regression release)\n\n**Regression release:** \`' + reason + '\` (verified: ' + evidence + ').');
+    expect(verified.plan.notes).toContain('## r v1.0.5 (regression release)\n\n**Regression release:** \`' + reason + '\` (verified: ' + evidence + ').');
     expect(describePlan(verified.plan, false)).toContain('REGRESSION: \`' + reason + '\` (verified: ' + evidence + ')');
 
     // The release step fails; a scheduled retry with no flag finishes it with the record read back from the tag.
     f.state.createFails = 'v1.0.5';
     expect(cutRelease(verified.plan, { repo: f.repo, git: f.git, gh: f.gh, notesDir: f.base }).ok).toBe(false);
     delete f.state.createFails;
-    expect(git(f.origin, 'cat-file', '-p', 'v1.0.5')).toContain('gstack v1.0.5 (regression release)\n\nRegression: ' + reason + '\nVerified: ' + evidence);
+    expect(git(f.origin, 'cat-file', '-p', 'v1.0.5')).toContain('r v1.0.5 (regression release)\n\nRegression: ' + reason + '\nVerified: ' + evidence);
     f.refresh();
     f.state.api = {};
     const retry = planRelease({ repo: f.repo, git: f.git, gh: f.gh, now: () => moved.at + 2 * H, scheduled: true });

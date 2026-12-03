@@ -2273,12 +2273,19 @@ those, each with its scope and its reason:
   lines (the `base64` command's and MIME's 76-column output, PEM's 64) is
   matched line by line, so an encoded value that crosses a line break is not
   found.
-- Known limits, still reported, allowlist them by value: a JS/TS template key
-  built from `${…}` slots (#4287), an array of names in source code
-  (`"get_token": [load_auth, "authOperations"]`), and a generic type with
-  string-literal arguments (`Pick<Session, "id" | "forkedFrom">`). Exempting
-  them needed an entropy test on their text alone, which let random hex and
-  encoded literals through.
+- JS/TS template keys (#4287): a complete one-line template literal whose
+  `${…}` slots are only identifiers or property reads, and whose fixed text is
+  key-like words and separators (`key: \`${over.day}|${over.groomerId}|over_tough|\``),
+  no longer reports as `env.kv`. A slot that can hold a literal or computation
+  (a call, regex, quoted value or encoded expression), a template without
+  interpolation, fixed text that is provider-shaped, high-entropy or a long
+  alphanumeric run, a template containing a backslash, and a template followed
+  by another operator still report.
+- Known limits, still reported and allowlisted by value, are an array of names in
+  source code (`"get_token": [load_auth, "authOperations"]`), and a generic
+  type with string-literal arguments (`Pick<Session, "id" | "forkedFrom">`).
+  Exempting them needed an entropy test on their text alone, which let random
+  hex and encoded literals through.
 - Two misses are closed (#4289): the string pieces of a `+` chain are joined
   and checked (`KEY = "form.x" + "<secret>"`), and a secret-named assignment
   right after `#`, `//`, `/*` or `<!--` reports in a trailing or

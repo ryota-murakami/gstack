@@ -1545,6 +1545,52 @@ function isCommentText(span: string, match: RegExpExecArray): boolean {
 }
 
 /**
+ * #4287: a complete one-line JS/TS template literal can be a cache or list key
+ * built from code, not a credential literal (`key: \`${over.day}|${over.groomerId}|over_tough|\`,`).
+ * The exemption is syntactic, never entropy-based: every `${…}` slot must be a
+ * simple identifier or property read, so no slot can contain a quoted, encoded,
+ * concatenated or computed literal. The fixed text outside the slots is joined
+ * as if empty values were interpolated, then must read as key text by the same
+ * KEY_TEXT rule isSecretRun already uses. Anything else — a long alphanumeric
+ * run, a provider-shaped fragment, a call or regex in a slot, a backslash,
+ * no interpolation, or an operator after the template — stays reported.
+ */
+const TEMPLATE_EXPR_NAME = /^[A-Za-z_$][\w$]*(?:\??\.[A-Za-z_$][\w$]*)*$/;
+function isTemplateKeyExpression(span: string, match: RegExpExecArray, sourcePath: string | undefined): boolean {
+  if (!sourcePath || !JS_SOURCE.test(sourcePath)) return false;
+  const value = span.replace(/[,;]+$/, "");
+  if (!value.startsWith("`") || !value.endsWith("`")) return false;
+  const { start, end } = spanBounds(match);
+  const before = match.input[start - 1];
+  if (before === '"' || before === "'" || before === "\\") return false;
+  const tail = match.input.slice(end).split("\n", 1)[0] ?? "";
+  if (!/^\s*(?:[,;)\]}]|\/\/|$)/.test(tail)) return false;
+  const body = value.slice(1, -1);
+  if (body.includes("`")) return false;
+  const fixed: string[] = [];
+  let slots = 0;
+  let at = 0;
+  if (body.includes("\\")) return false;
+  for (;;) {
+    const open = body.indexOf("${", at);
+    if (open < 0) {
+      fixed.push(body.slice(at));
+      break;
+    }
+    fixed.push(body.slice(at, open));
+    const close = body.indexOf("}", open + 2);
+    if (close < 0) return false;
+    if (!TEMPLATE_EXPR_NAME.test(body.slice(open + 2, close).trim())) return false;
+    slots += 1;
+    at = close + 1;
+  }
+  if (!slots) return false;
+  const text = fixed.join("");
+  if (isSecretShapedValue(text) || isSecretRun(text)) return false;
+  return KEY_TEXT.test(text) || !/[A-Za-z0-9]{8,}/.test(text);
+}
+
+/**
  * #4289: a quoted dotted path of three or more letters-only segments, each
  * lowercase or camelCase and at least one camelCase
  * (`KEY = "form.section.fieldName"`), names a form field. A segment with a
@@ -2074,6 +2120,7 @@ export const PATTERNS: RedactPattern[] = [
           !isRustTypeAnnotation(span, match, opts?.sourcePath) &&
           !isAttributeReference(span, match, opts?.sourcePath) &&
           !isDottedFieldPath(span, match, opts?.sourcePath) &&
+          !isTemplateKeyExpression(span, match, opts?.sourcePath) &&
           !isCommentText(span, match) &&
           !isRegexLiteralBody(span, match) &&
           !isSchemaFieldIdentifier(span, match) &&

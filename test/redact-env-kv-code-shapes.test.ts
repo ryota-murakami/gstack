@@ -1,17 +1,17 @@
 /**
  * GST-3004: env.kv ("secret-named assignment with high-entropy value") flagged
  * code as a secret, and the pregate secrets check, which cannot be downgraded,
- * stopped pushes on it. Three shapes are now read as code, each by the value's
+ * stopped pushes on it. Four shapes are now read as code, each by the value's
  * shape and never by the key's name or the file's path, and each pass has a
  * hold case putting a real-looking secret in the same position: a TypeScript
  * type with spaced generic arguments, a Python keyword argument reading a
- * CONSTANT_CASE setting, and a quoted camelCase dotted field path (#4289).
- * Three reported shapes stay known limits: a JS/TS template key (#4287), an
- * array of names (GBRA-615) and a string-literal generic type (CAPY-1). An
- * entropy test on their text alone let random hex and encoded literals through
- * (the second-model audit's bypasses below), so they still report.
+ * CONSTANT_CASE setting, a quoted camelCase dotted field path (#4289), and a
+ * JS/TS template key whose slots are only property reads (#4287). Two reported
+ * shapes stay known limits: an array of names (GBRA-615) and a string-literal
+ * generic type (CAPY-1). A template whose slots can hold a literal, or whose
+ * fixed text is not key-like, still reports.
  */
-// Value: protects=env.kv passes three code shapes while a secret in the same position, a config file or a string still reports, and the three known-limit shapes and the audit's bypass lines keep reporting; fails_when=one of the fixed false positives returns, or an exemption lets a high-entropy, hex, encoded or provider-shaped value through; why_new=the cases had no test; seam=none; no_claim=scanner-level only, the pregate case lives in pregate-secrets-source-context.test.ts
+// Value: protects=env.kv passes four code shapes while a secret in the same position, a config file or a string still reports, and the two known-limit shapes and the audit's bypass lines keep reporting; fails_when=one of the fixed false positives returns, or an exemption lets a high-entropy, hex, encoded or provider-shaped value through; why_new=the cases had no test; seam=none; no_claim=scanner-level only, the pregate case lives in pregate-secrets-source-context.test.ts
 import { describe, expect, test } from "bun:test";
 import { scan } from "../lib/redact-engine";
 
@@ -102,10 +102,29 @@ describe("env.kv: code shapes are not secrets (GST-3004)", () => {
     ]);
   });
 
-  test("known limits: template keys, arrays of names and string-literal generic types still report, and so do the audit's bypass lines", () => {
+  test("a JS/TS template key made only of property reads and fixed key text passes (#4287)", () => {
+    const template = (text: string) => text.replaceAll(BT, "\x60").replaceAll("@{", "$" + "{");
+    passes([
+      [template("  key: ~@{over.day}|@{over.groomerId}|over_tough|~,"), "src/cache.ts"],
+      [template("  apiKey: ~@{tenant.id}_@{operation.name}~;"), "src/cache.js"],
+      [template("  sessionKey: ~cache/v2/@{over.day}/@{over.groomerId}~,"), "src/cache.ts"],
+    ]);
+  });
+
+  test("hold: template literals that can carry a secret literal still report (#4287)", () => {
     const template = (text: string) => text.replaceAll(BT, "\x60").replaceAll("@{", "$" + "{");
     holds([
-      [template("  key: ~@{over.day}|@{over.groomerId}|over_tough|~,"), "src/cache.ts"],
+      [template("  key: ~@{over.day}|" + S + "|~,"), "src/cache.ts"],
+      [template("  key: ~9d1e7ebb@{over.day}51b069eb@{over.groomerId}1bd6~,"), "src/cache.ts"],
+      [template("  key: ~@{over.day}|over_tough|~ + suffix,"), "src/cache.ts"],
+      [template("  key: ~no-interpolation-literal~,"), "src/cache.ts"],
+      [template("  key: ~\\@{over.day}" + S + "~,"), "src/cache.ts"],
+    ]);
+  });
+
+  test("known limits: arrays of names and string-literal generic types still report, and so do the audit's bypass lines", () => {
+    const template = (text: string) => text.replaceAll(BT, "\x60").replaceAll("@{", "$" + "{");
+    holds([
       ['  "reveal_secret": [load_secrets, "secretsOperations"],', "src/core/operation-loaders.generated.ts"],
       ['  session: Pick<Session, "id" | "forkedFrom"> | null,', "src/orchestrator.ts"],
       [template("password = ~" + SPACED + "@{suffix}~;"), "src/client.ts"],

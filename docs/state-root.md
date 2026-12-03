@@ -96,6 +96,14 @@ Per-project state (checkpoints, learnings, timeline, question preferences)
 lives in `projects/<slug>/`. `bin/gstack-slug` picks the slug from the git
 `origin` remote:
 
+One deliberate exception is `/retro` history on Capy (#4766): because the
+machine is disposable, `gstack-retro-metrics --history` uses the synced Drive
+as its authoritative history directory when one is available (`retros/<slug>`
+for project retros, `retros/global` for global retros). Existing state-root
+snapshots are copied forward, never deleted. `GSTACK_RETRO_MIRROR=0` disables
+that exception; `GSTACK_RETRO_MIRROR_DIR=<directory>` names the Drive-backed
+root explicitly.
+
 - A 2-segment remote (`github.com/owner/repo`) files under `owner-repo`.
 - A remote with 3 or more path segments (GitLab nested groups such as
   `gitlab.com/customer-a/product/repo`, Azure DevOps) files under

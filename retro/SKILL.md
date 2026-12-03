@@ -784,10 +784,12 @@ Considering the full cross-project picture.
 ### Global Step 8: Load history & compare
 
 ```bash
-GSTACK_STATE_ROOT=$(~/.claude/skills/gstack/bin/gstack-paths --get GSTACK_STATE_ROOT); : "${GSTACK_STATE_ROOT:?gstack-paths failed; reinstall with ./setup or /gstack-upgrade}"
-setopt +o nomatch 2>/dev/null || true  # zsh compat
-ls -t "$GSTACK_STATE_ROOT"/retros/global-*.json 2>/dev/null | head -5
+_RM="$HOME/.claude/skills/gstack/bin/gstack-retro-metrics"
+[ -x "$_RM" ] || _RM=".claude/skills/gstack/bin/gstack-retro-metrics"
+"$_RM" --history --global
 ```
+
+`RETRO_PRIOR:` lists global snapshots, newest first (skip `{}` stubs). On `RETRO_HISTORY_ERROR:` show its fix, skip history and Global Step 9. No `RETRO_FILE:` in this load-only output is expected.
 
 **Only compare against a prior retro with the same `window` value** (e.g., 7d vs 7d). If the most recent prior retro has a different window, skip comparison and note: "Prior global retro used a different window — skipping comparison."
 
@@ -797,18 +799,15 @@ If no prior global retros exist, append: "First global retro recorded — run ag
 
 ### Global Step 9: Save snapshot
 
-Determine the next unused sequence number for today, using the same session-reminder date as Global Step 1:
+Reserve the next unused sequence number for today, using the same session-reminder date as Global Step 1:
 ```bash
-GSTACK_STATE_ROOT=$(~/.claude/skills/gstack/bin/gstack-paths --get GSTACK_STATE_ROOT); : "${GSTACK_STATE_ROOT:?gstack-paths failed; reinstall with ./setup or /gstack-upgrade}"
-setopt +o nomatch 2>/dev/null || true  # zsh compat
-mkdir -p "$GSTACK_STATE_ROOT"/retros
+_RM="$HOME/.claude/skills/gstack/bin/gstack-retro-metrics"
+[ -x "$_RM" ] || _RM=".claude/skills/gstack/bin/gstack-retro-metrics"
 today="<today>"
-next=1
-while [ -e "$GSTACK_STATE_ROOT/retros/global-${today}-${next}.json" ]; do next=$((next + 1)); done
-echo "RETRO_FILE: $GSTACK_STATE_ROOT/retros/global-${today}-${next}.json"
+"$_RM" --history --global --next "$today"
 ```
 
-Use the Write tool to save JSON to the printed `RETRO_FILE`:
+Read the printed `RETRO_FILE` (on Capy this can be inside the owner-private project-user Drive) and use the Write tool to save JSON there:
 
 ```json
 {
@@ -862,7 +861,7 @@ When the user runs `/retro compare` (or `/retro compare 14d`):
 - Never compare teammates against each other negatively. Each person's section stands on its own.
 - Size the report to the window and the team: every section carries specific evidence, and a section with nothing to say is cut, not padded
 - Use markdown tables and code blocks for data, prose for narrative
-- Output narrative directly to the conversation; only the JSON snapshot (`$GSTACK_STATE_ROOT/projects/<slug>/retros/` or `$GSTACK_STATE_ROOT/retros/`) and Step 14.5's optional weekly note/draft write files
+- Output narrative directly to the conversation; only the JSON snapshot (`$GSTACK_STATE_ROOT/projects/<slug>/retros/` or `$GSTACK_STATE_ROOT/retros/`; on Capy, the Drive-backed history dir printed as `RETRO_HISTORY_DIR`) and Step 14.5's optional weekly note/draft write files
 
 ## Important Rules
 
@@ -874,4 +873,4 @@ When the user runs `/retro compare` (or `/retro compare 14d`):
 - Treat merge commits as PR boundaries
 - Do not read CLAUDE.md or unrelated docs — this skill is self-contained; the CHANGELOG and optional inputs explicitly named above are exceptions
 - On first run (no prior retros), skip saved-history comparisons gracefully; explicit `compare` mode still computes its prior window
-- **Global mode:** Does NOT require being inside a git repo. Saves snapshots to `~/.gstack/retros/` (not the per-project history). Gracefully skip AI tools that aren't installed. Only compare against prior global retros with the same window value. If streak hits 365d cap, display as "365+ days".
+- **Global mode:** Does NOT require being inside a git repo. Saves snapshots to the state root's `retros/` (not the per-project history), or to the owner-private project-user Drive on Capy when one is available. Gracefully skip AI tools that aren't installed. Only compare against prior global retros with the same window value. If streak hits 365d cap, display as "365+ days".

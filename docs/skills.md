@@ -1216,7 +1216,7 @@ Claude: Week of Mar 1: 47 commits (3 contributors), 3.2k LOC, 38% tests, 12 PRs,
         [Top 3 team wins, 3 things to improve, 3 habits for next week]
 ```
 
-It saves a JSON snapshot under `~/.gstack/projects/<slug>/retros/`, shared by every worktree of the repository, so the next run can show trends from any checkout. An older `.context/retros/` is moved there on the first run.
+It saves a JSON snapshot under `~/.gstack/projects/<slug>/retros/`, shared by every worktree of the repository, so the next run can show trends from any checkout. An older `.context/retros/` is moved there on the first run. On Capy, where the machine is disposable, the history moves onto the synced Drive instead: the Captain's `retros/` directory when exactly one Captain drive exists, otherwise the private project-user Drive's `retros/`, with older state-root snapshots copied forward non-destructively. Set `GSTACK_RETRO_MIRROR=0` to keep history only in the ephemeral state root.
 
 ---
 

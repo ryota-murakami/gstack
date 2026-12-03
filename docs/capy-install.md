@@ -644,7 +644,9 @@ prints `CAPY: on` and a `capy-asks` block: decisions go through Capy (a crew
 thread asks its Captain, otherwise the person), plan approvals are rendered
 with `gstack-owner-brief render --captain`, answers are recorded with
 `gstack-approvals` (mirrored to the Captain's drive `approvals/` directory when the
-Captain created one, so the crew can read every lane's record), and /gstack-ship's PR body opens
+Captain created one, so the crew can read every lane's record), `/retro` history written under
+the synced Drive `retros/` directory so a replacement machine keeps week-over-week trends
+(global retros stay in the owner-private project-user Drive), and /gstack-ship's PR body opens
 with before/after images (`gstack-pr-shots`), Why, Blast radius and Approvals. Every autoplan gate
 prints its cost (`GATE_SPEND:`, `GATE_REC_COST:`; `autoplan/DRIVER.md` says how to relay
 them) and `GATE_WILL_REOPEN_REVIEW:`; on `yes` the brief refuses (`CAPTAIN_BRIEF_WILL_REOPEN`)

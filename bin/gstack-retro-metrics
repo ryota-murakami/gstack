@@ -29,18 +29,23 @@
 #            expression ("24 hours ago"). Default: "7 days ago".
 #   --until  optional window end (compare mode's prior window).
 #
-#   gstack-retro-metrics --history [--next <YYYY-MM-DD>]
+#   gstack-retro-metrics --history [--global] [--next <YYYY-MM-DD>]
 #
-#   Retro history for this project (#3749): prints RETRO_HISTORY_DIR (the
-#   state root's projects/<slug>/retros, shared by every worktree of the
-#   repository) and one RETRO_PRIOR line per snapshot, newest first. Moves any
-#   legacy .context/retros/*.json from this worktree and the main checkout
-#   into it first: a copy identical to a stored snapshot of the same date
-#   collapses, a same-name snapshot that differs takes the next free number
-#   for its date, and a .context/retros that resolves outside its worktree
-#   is left alone. --next <YYYY-MM-DD> also reserves the next unused
-#   <date>-<n>.json (written as {} so a concurrent run cannot take it) and
-#   prints it as RETRO_FILE.
+#   Retro history for this project (#3749): prints RETRO_HISTORY_DIR and one
+#   RETRO_PRIOR line per snapshot, newest first. Moves any legacy
+#   .context/retros/*.json from this worktree and the main checkout into it
+#   first: a copy identical to a stored snapshot of the same date collapses, a
+#   same-name snapshot that differs takes the next free number for its date,
+#   and a .context/retros that resolves outside its worktree is left alone.
+#   --next <YYYY-MM-DD> also reserves the next unused <date>-<n>.json (written
+#   as {} so a concurrent run cannot take it) and prints it as RETRO_FILE.
+#   --global uses the global retro history instead (global-<date>-<n>.json) and
+#   never requires a repository. On Capy (#4766), durable history lives in the
+#   Drive: GSTACK_RETRO_MIRROR_DIR when set, else exactly one Captain drive's
+#   retros/ sibling for project retros, else the private project-user Drive's
+#   retros/. Global retros never use a Captain drive because they can name other
+#   projects. Existing state-root snapshots are copied forward on first use.
+#   GSTACK_RETRO_MIRROR=0 keeps the ephemeral state root even on Capy.
 
 GSTACK_BUN_CONFIG=/dev/null; case "${OSTYPE:-}" in msys*|cygwin*) if command -v cygpath >/dev/null 2>&1; then GSTACK_BUN_CONFIG=NUL; fi ;; esac
 
@@ -53,6 +58,7 @@ while [ $# -gt 0 ]; do
     --since) SINCE="$2"; shift 2 || break ;;
     --until) UNTIL="$2"; shift 2 || break ;;
     --history) HISTORY=1; shift ;;
+    --global) GLOBAL=1; shift ;;
     --next)  NEXT_DATE="$2"; shift 2 || break ;;
     *) shift ;;
   esac
@@ -67,23 +73,145 @@ gstack_state_root_select
 _GH="$_gstack_sr_root"
 
 if [ -n "${HISTORY:-}" ]; then
-  _SLUG=$("$_BIN/gstack-slug" --get SLUG 2>/dev/null || true)
-  if [ -z "$_SLUG" ]; then
-    echo "RETRO_HISTORY_ERROR: could not resolve the project slug (gstack-slug failed). fix: reinstall with ./setup or /gstack-upgrade"
-    exit 0
+  _TOP=$(git rev-parse --show-toplevel 2>/dev/null || true)
+  _MAIN=$(git worktree list --porcelain 2>/dev/null | sed -n '1s/^worktree //p')
+  if [ -n "${GLOBAL:-}" ]; then
+    _SLUG=""
+    _LOCAL_HD="$_GH/retros"
+  else
+    _SLUG=$("$_BIN/gstack-slug" --get SLUG 2>/dev/null || true)
+    if [ -z "$_SLUG" ]; then
+      echo "RETRO_HISTORY_ERROR: could not resolve the project slug (gstack-slug failed). fix: reinstall with ./setup or /gstack-upgrade"
+      exit 0
+    fi
+    _LOCAL_HD="$_GH/projects/$_SLUG/retros"
   fi
-  _HD="$_GH/projects/$_SLUG/retros"
-  mkdir -p "$_HD" || { echo "RETRO_HISTORY_ERROR: cannot create $_HD"; exit 0; }
   if [ -n "${NEXT_DATE:-}" ]; then
     case "$NEXT_DATE" in
       [0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]) ;;
       *) echo "RETRO_HISTORY_ERROR: --next takes a YYYY-MM-DD date, got '$NEXT_DATE'"; exit 0 ;;
     esac
   fi
+
+  # Capy machines are disposable; when a Drive is available it is the
+  # authoritative history store, with the same Captain-first precedence as the
+  # approval record. Global retros stay in the owner-private project-user Drive.
+  _HD="$_LOCAL_HD"
+  _MIRROR_SOURCE=""
+  _DRIVE_PROJECT_HD=""
+  if [ "${GSTACK_CAPY:-}" = "1" ] && [ "${GSTACK_RETRO_MIRROR:-1}" != "0" ]; then
+    _MIRROR_ROOT=""
+    if [ -n "${GSTACK_RETRO_MIRROR_DIR:-}" ]; then
+      _MIRROR_ROOT="$GSTACK_RETRO_MIRROR_DIR"
+      _MIRROR_SOURCE="GSTACK_RETRO_MIRROR_DIR"
+    else
+      _DRIVE="${HOME%/}/.capy/drive"
+      if [ -d "$_DRIVE" ]; then
+        _REPO_NAME=""
+        [ -n "$_TOP" ] && _REPO_NAME=$(basename "$_TOP")
+        _COUNT=0
+        _ONE=""
+        _MATCH_COUNT=0
+        _MATCH=""
+        for _D in "$_DRIVE"/project-user-*; do
+          [ -d "$_D" ] || continue
+          _COUNT=$((_COUNT + 1))
+          _ONE="$_D"
+          if [ -n "$_REPO_NAME" ]; then
+            case "${_D##*/}" in
+              project-user-"$_REPO_NAME"-*) _MATCH_COUNT=$((_MATCH_COUNT + 1)); _MATCH="$_D" ;;
+            esac
+          fi
+        done
+        _PROJECT_FOLDER=""
+        if [ "$_MATCH_COUNT" -eq 1 ]; then
+          _PROJECT_FOLDER="$_MATCH"
+        elif [ "$_COUNT" -eq 1 ]; then
+          _PROJECT_FOLDER="$_ONE"
+        fi
+        if [ -n "$_PROJECT_FOLDER" ]; then
+          if [ -n "${GLOBAL:-}" ]; then
+            _DRIVE_PROJECT_HD="$_PROJECT_FOLDER/retros/global"
+          else
+            _DRIVE_PROJECT_HD="$_PROJECT_FOLDER/retros/$_SLUG"
+          fi
+          _MIRROR_ROOT="$_PROJECT_FOLDER/retros"
+          _MIRROR_SOURCE="project-user drive"
+        fi
+        if [ -z "${GLOBAL:-}" ]; then
+          _COUNT=0
+          _ONE=""
+          for _D in "$_DRIVE"/captain-*/approvals; do
+            [ -d "$_D" ] || continue
+            _COUNT=$((_COUNT + 1))
+            _ONE=$(dirname "$_D")
+          done
+          if [ "$_COUNT" -eq 1 ]; then
+            _MIRROR_ROOT="$_ONE/retros"
+            _MIRROR_SOURCE="captain drive"
+          fi
+        fi
+      fi
+    fi
+    if [ -n "$_MIRROR_ROOT" ]; then
+      if [ -n "${GLOBAL:-}" ]; then
+        _DRIVE_HD="$_MIRROR_ROOT/global"
+      else
+        _DRIVE_HD="$_MIRROR_ROOT/$_SLUG"
+      fi
+      if mkdir -p "$_DRIVE_HD" 2>/dev/null; then
+        _HD="$_DRIVE_HD"
+      else
+        echo "RETRO_HISTORY_MIRROR_ERROR: cannot create $_DRIVE_HD; using the ephemeral state root"
+        _MIRROR_SOURCE=""
+      fi
+    fi
+  fi
+  mkdir -p "$_HD" || { echo "RETRO_HISTORY_ERROR: cannot create $_HD"; exit 0; }
   _HDR=$(cd -P "$_HD" && pwd)
-  _TOP=$(git rev-parse --show-toplevel 2>/dev/null || true)
-  _MAIN=$(git worktree list --porcelain 2>/dev/null | sed -n '1s/^worktree //p')
+
+  # First use on a durable Drive imports the state-root snapshots, and a
+  # Captain drive appearing later imports snapshots written while the private
+  # project-user Drive was the best available store. Copies are content-aware:
+  # exact duplicates collapse, a same-date conflict is preserved under the next
+  # sequence number, and an empty reservation never displaces a completed
+  # snapshot. The source copies are left in place; this import is not destructive.
+  _DRIVE_COPIED=0
+  retro_copy_history_tree() {
+    _SRC_DIR="$1"
+    [ -n "$_SRC_DIR" ] && [ "$_SRC_DIR" != "$_HD" ] && [ -d "$_SRC_DIR" ] || return 0
+    for _F in "$_SRC_DIR"/*.json; do
+      [ -f "$_F" ] && [ ! -L "$_F" ] || continue
+      _B=$(basename "$_F")
+      _DUP=""
+      for _E in "$_HD/$_B" "$_HD/${_B%-*}"-*.json; do
+        [ -f "$_E" ] && cmp -s "$_F" "$_E" && { _DUP=1; break; }
+      done
+      [ -z "$_DUP" ] || continue
+      if [ -e "$_HD/$_B" ] && [ "$(tr -d '[:space:]' < "$_F" 2>/dev/null)" = '{}' ]; then
+        continue
+      fi
+      _DEST="$_HD/$_B"
+      if [ -e "$_DEST" ]; then
+        _SUF=${_B##*-}
+        _SUF=${_SUF%.json}
+        case "$_SUF" in ''|*[!0-9]*) _N=2 ;; *) _N=$((_SUF + 1)) ;; esac
+        _DEST="$_HD/${_B%-*}-$_N.json"
+        while [ -e "$_DEST" ] && [ "$_N" -le 1000 ]; do
+          _N=$((_N + 1))
+          _DEST="$_HD/${_B%-*}-$_N.json"
+        done
+        [ "$_N" -le 1000 ] || continue
+      fi
+      if cp -pn "$_F" "$_DEST" 2>/dev/null; then
+        _DRIVE_COPIED=$((_DRIVE_COPIED + 1))
+      fi
+    done
+  }
+  retro_copy_history_tree "$_DRIVE_PROJECT_HD"
+  retro_copy_history_tree "$_LOCAL_HD"
   _MOVED=0
+  if [ -z "${GLOBAL:-}" ]; then
   for _TREE in "$_TOP" "$_MAIN"; do
     [ -n "$_TREE" ] && [ -d "$_TREE/.context/retros" ] || continue
     _SRC=$(cd -P "$_TREE/.context/retros" 2>/dev/null && pwd) || continue
@@ -108,16 +236,28 @@ if [ -n "${HISTORY:-}" ]; then
     done
     rmdir "$_TREE/.context/retros" 2>/dev/null || true
   done
+  fi
   echo "RETRO_HISTORY_DIR: $_HD"
+  [ -n "$_MIRROR_SOURCE" ] && [ "$_HD" != "$_LOCAL_HD" ] && echo "RETRO_HISTORY_MIRROR: $_MIRROR_SOURCE"
+  [ "$_DRIVE_COPIED" -gt 0 ] && echo "RETRO_HISTORY_MIRROR_MIGRATED: $_DRIVE_COPIED into the Drive"
   [ "$_MOVED" -gt 0 ] && echo "RETRO_HISTORY_MIGRATED: $_MOVED from .context/retros"
-  ls -t "$_HD"/*.json 2>/dev/null | sed 's/^/RETRO_PRIOR: /'
+  if [ -n "${GLOBAL:-}" ]; then
+    ls -t "$_HD"/global-*.json 2>/dev/null | sed 's/^/RETRO_PRIOR: /'
+  else
+    ls -t "$_HD"/*.json 2>/dev/null | sed 's/^/RETRO_PRIOR: /'
+  fi
   if [ -n "${NEXT_DATE:-}" ]; then
     _N=1
-    until ( set -C; printf '{}\n' > "$_HD/$NEXT_DATE-$_N.json" ) 2>/dev/null; do
+    if [ -n "${GLOBAL:-}" ]; then
+      _PREFIX="global-$NEXT_DATE"
+    else
+      _PREFIX="$NEXT_DATE"
+    fi
+    until ( set -C; printf '{}\n' > "$_HD/$_PREFIX-$_N.json" ) 2>/dev/null; do
       _N=$((_N + 1))
       [ "$_N" -le 1000 ] || { echo "RETRO_HISTORY_ERROR: cannot reserve a snapshot file in $_HD"; exit 0; }
     done
-    echo "RETRO_FILE: $_HD/$NEXT_DATE-$_N.json"
+    echo "RETRO_FILE: $_HD/$_PREFIX-$_N.json"
   fi
   exit 0
 fi

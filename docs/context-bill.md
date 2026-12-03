@@ -13,8 +13,8 @@ Generated deterministically by `bun --no-env-file --config=/dev/null bin/gstack-
 | Pack | Skills | Passive frontmatter | Invoked body sum | Median invoked body | Heaviest invoked body | Full run sum | Heaviest full run |
 |---|---:|---:|---:|---:|---:|---:|---:|
 | **Core (`core`)** | 10 | 8.5 KB (~2,185 tok) | 89.1 KB (~21,843 tok) | ~2,733 tok | ~2,746 tok (`/office-hours`) | 1.1 MB (~304,625 tok) | ~90,905 tok (`/gstack-ship` (`ship`)) |
-| **Opt-in (`opt-in`)** | 52 | 25.4 KB (~6,519 tok) | 1.1 MB (~279,382 tok) | ~4,529 tok | ~18,832 tok (`/design-review`) | 1.7 MB (~438,752 tok) | ~30,417 tok (`/plan-devex-review`) |
-| **Total shipped top-level catalog** | 62 | 33.9 KB (~8,704 tok) | 1.2 MB (~301,225 tok) | ~3,789 tok | ~18,832 tok (`/design-review`) | 2.9 MB (~743,377 tok) | ~90,905 tok (`/gstack-ship` (`ship`)) |
+| **Opt-in (`opt-in`)** | 52 | 25.4 KB (~6,519 tok) | 1.1 MB (~279,384 tok) | ~4,529 tok | ~18,832 tok (`/design-review`) | 1.7 MB (~438,754 tok) | ~30,417 tok (`/plan-devex-review`) |
+| **Total shipped top-level catalog** | 62 | 33.9 KB (~8,704 tok) | 1.2 MB (~301,227 tok) | ~3,789 tok | ~18,832 tok (`/design-review`) | 2.9 MB (~743,379 tok) | ~90,905 tok (`/gstack-ship` (`ship`)) |
 
 Default `./setup` installs the Core pack (10 skills) plus always-enabled `/gstack-upgrade` (11 top-level skills; 51 opt-in skills omitted), cutting passive session-start frontmatter by ~6,448 tok (74%) vs all 62 shipped top-level skills (pack membership alone: 10 core vs 62 total is ~6,519 tok, 75%).
 
@@ -27,7 +27,7 @@ Root router `SKILL.md` (`/gstack`, installed as `_gstack-command`): 423 B (~106 
 | 1 | `/design-review` | opt-in | 76.0 KB (~18,476 tok) | 1.4 KB (~356 tok) | 77.3 KB (~18,832 tok) | 117.2 KB (~29,314 tok) | ~188,320 tok | ~470,800 tok |
 | 2 | `/devex-review` | opt-in | 52.6 KB (~12,801 tok) | 1.4 KB (~356 tok) | 54.0 KB (~13,157 tok) | 54.0 KB (~13,157 tok) | ~131,570 tok | ~328,925 tok |
 | 3 | `/plan-design-review` | opt-in | 47.4 KB (~11,540 tok) | 1.4 KB (~356 tok) | 48.8 KB (~11,896 tok) | 98.3 KB (~24,881 tok) | ~118,960 tok | ~297,400 tok |
-| 4 | `/retro` | opt-in | 46.9 KB (~11,412 tok) | 1.4 KB (~356 tok) | 48.3 KB (~11,768 tok) | 55.2 KB (~13,592 tok) | ~117,680 tok | ~294,200 tok |
+| 4 | `/retro` | opt-in | 46.9 KB (~11,414 tok) | 1.4 KB (~356 tok) | 48.3 KB (~11,770 tok) | 55.2 KB (~13,594 tok) | ~117,700 tok | ~294,250 tok |
 | 5 | `/plan-devex-review` | opt-in | 39.3 KB (~9,565 tok) | 1.4 KB (~356 tok) | 40.7 KB (~9,921 tok) | 118.7 KB (~30,417 tok) | ~99,210 tok | ~248,025 tok |
 | 6 | `/sync-gbrain` | opt-in | 35.1 KB (~8,532 tok) | 1.4 KB (~356 tok) | 36.4 KB (~8,888 tok) | 36.4 KB (~8,888 tok) | ~88,880 tok | ~222,200 tok |
 | 7 | `/setup-gbrain` | opt-in | 34.6 KB (~8,426 tok) | 1.4 KB (~356 tok) | 36.0 KB (~8,783 tok) | 83.9 KB (~21,354 tok) | ~87,830 tok | ~219,575 tok |
@@ -61,7 +61,7 @@ Sorted by invoked body tokens descending (tie-broken by invoked bytes descending
 | `/design-review` | opt-in | 570 B (~143 tok) | 77.3 KB (~18,832 tok); +1.4 KB preamble | 117.2 KB (~29,314 tok); +5 sections | ~188,320 tok | ~470,800 tok | pending counted run |
 | `/devex-review` | opt-in | 405 B (~102 tok) | 54.0 KB (~13,157 tok); +1.4 KB preamble | 54.0 KB (~13,157 tok) | ~131,570 tok | ~328,925 tok | pending counted run |
 | `/plan-design-review` | opt-in | 420 B (~105 tok) | 48.8 KB (~11,896 tok); +1.4 KB preamble | 98.3 KB (~24,881 tok); +2 sections | ~118,960 tok | ~297,400 tok | pending counted run |
-| `/retro` | opt-in | 1.0 KB (~259 tok) | 48.3 KB (~11,768 tok); +1.4 KB preamble | 55.2 KB (~13,592 tok); +1 section | ~117,680 tok | ~294,200 tok | pending counted run |
+| `/retro` | opt-in | 1.0 KB (~259 tok) | 48.3 KB (~11,770 tok); +1.4 KB preamble | 55.2 KB (~13,594 tok); +1 section | ~117,700 tok | ~294,250 tok | pending counted run |
 | `/plan-devex-review` | opt-in | 432 B (~108 tok) | 40.7 KB (~9,921 tok); +1.4 KB preamble | 118.7 KB (~30,417 tok); +2 sections, +1 ref | ~99,210 tok | ~248,025 tok | pending counted run |
 | `/sync-gbrain` | opt-in | 466 B (~117 tok) | 36.4 KB (~8,888 tok); +1.4 KB preamble | 36.4 KB (~8,888 tok) | ~88,880 tok | ~222,200 tok | pending counted run |
 | `/setup-gbrain` | opt-in | 535 B (~134 tok) | 36.0 KB (~8,783 tok); +1.4 KB preamble | 83.9 KB (~21,354 tok); +5 sections, +1 ref | ~87,830 tok | ~219,575 tok | pending counted run |

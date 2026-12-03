@@ -16,7 +16,7 @@ import { safeUnlink, safeUnlinkQuiet, safeKill, isProcessAlive } from './error-h
 import { readPidStartTime, readPidCmdline } from './xvfb';
 import { writeSecureFile, mkdirSecure } from './file-permissions';
 import { resolveConfig, ensureStateDir, readVersionHash, isPairAgentEnabled, resolveChromiumProfile } from './config';
-import { resolveProxy, computeConfigHash, explicitDirect, ProxyConfigError, PROXY_TROUBLESHOOTING } from './proxy-config';
+import { resolveProxy, computeConfigHash, explicitDirect, ProxyConfigError, PROXY_TROUBLESHOOTING, DIRECT_PROXY_VALUE } from './proxy-config';
 import { publicOnlyFromEnv, PublicOnlyConfigError } from './public-only';
 import { redactProxyUrl } from './proxy-redact';
 import { spawnTerminalAgent, bunChildFlags } from './terminal-agent-control';
@@ -498,7 +498,7 @@ function reportDaemonBusyAndExit(pid: number): never {
 export function proxyMismatchLines(flags: GlobalFlags, state: ServerState, env: NodeJS.ProcessEnv = process.env, platform: NodeJS.Platform = process.platform): string[] | null {
   if ((state.mode === 'headed') !== flags.headed) return null;
   const fromEnv = (source?: string | null) => !!source && source !== '--proxy';
-  const optedOut = env.BROWSE_PROXY_URL === 'direct' && !flags.proxyUrl;
+  const optedOut = env.BROWSE_PROXY_URL === DIRECT_PROXY_VALUE && !flags.proxyUrl;
   if (!fromEnv(flags.proxySource) && !fromEnv(state.proxySource) && !flags.proxyWarning && !optedOut && !state.proxyDirect) return null;
   const describe = (proxy: string | undefined, source: string | null | undefined, bypass: string | null | undefined) =>
     proxy ? `proxy ${proxy} from ${source ?? 'an older browse'}${bypass ? `, bypassing ${bypass}` : ''}` : 'no proxy';
@@ -544,7 +544,7 @@ export function proxyMismatchLines(flags: GlobalFlags, state: ServerState, env: 
  */
 function proxyServerEnv(flags: Partial<Pick<GlobalFlags, 'proxyUrl' | 'proxySource' | 'proxyBypass' | 'explicitDirect' | 'publicOnly' | 'trustedUpstream'>> | null | undefined): Record<string, string> {
   const publicOnly = flags?.publicOnly ? { BROWSE_PUBLIC_ONLY: '1', ...(flags.trustedUpstream ? { BROWSE_PUBLIC_ONLY_UPSTREAM: 'trusted' } : {}) } : {};
-  if (!flags?.proxyUrl) return { ...(flags?.explicitDirect ? { BROWSE_PROXY_URL: 'direct' } : {}), ...publicOnly };
+  if (!flags?.proxyUrl) return { ...(flags?.explicitDirect ? { BROWSE_PROXY_URL: DIRECT_PROXY_VALUE } : {}), ...publicOnly };
   return {
     ...publicOnly,
     BROWSE_PROXY_URL: flags.proxyUrl,

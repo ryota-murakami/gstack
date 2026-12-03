@@ -36,12 +36,11 @@ export class ProxyConfigError extends Error {
   }
 }
 
-function percentDecodable(part: string): boolean {
+function percentDecode(part: string): string | null {
   try {
-    decodeURIComponent(part);
-    return true;
+    return decodeURIComponent(part);
   } catch {
-    return false;
+    return null;
   }
 }
 
@@ -89,7 +88,7 @@ export function parseProxyConfig(opts: {
   // put there came from a value that was not a proxy URL (a backslash in a
   // DOMAIN\user login, a '/' in a password) and would otherwise be printed
   // in the clear, because only the userinfo is redacted.
-  if ((url.pathname !== '' && url.pathname !== '/') || url.search || url.hash || /[?#]/.test(opts.proxyUrl)) {
+  if ((url.pathname !== '' && url.pathname !== '/') || /[?#]/.test(opts.proxyUrl)) {
     throw new ProxyConfigError(
       'expected scheme://[user:pass@]host:port with no path; percent-encode any / \\ ? # @ in the credentials',
       `invalid proxy URL — unexpected path, query or fragment`,
@@ -125,15 +124,17 @@ export function parseProxyConfig(opts: {
 
   let userId: string | undefined;
   let password: string | undefined;
-  if (urlHasCreds && ![url.username, url.password].every(percentDecodable)) {
-    throw new ProxyConfigError(
-      'percent-encode the credentials (a literal % is %25)',
-      `invalid proxy URL — credentials are not valid percent-encoding`,
-    );
-  }
   if (urlHasCreds) {
-    userId = decodeURIComponent(url.username);
-    password = url.password ? decodeURIComponent(url.password) : undefined;
+    const decodedUser = percentDecode(url.username);
+    const decodedPass = url.password ? percentDecode(url.password) : undefined;
+    if (decodedUser === null || (url.password && decodedPass === null)) {
+      throw new ProxyConfigError(
+        'percent-encode the credentials (a literal % is %25)',
+        `invalid proxy URL — credentials are not valid percent-encoding`,
+      );
+    }
+    userId = decodedUser;
+    password = decodedPass ?? undefined;
   } else if (envHasCreds) {
     userId = opts.envUser;
     password = opts.envPass;
@@ -205,6 +206,8 @@ function canonicalizeProxyUrl(input: string | null | undefined): string | null {
 }
 
 export const STANDARD_PROXY_VARS = ['HTTPS_PROXY', 'https_proxy', 'HTTP_PROXY', 'http_proxy', 'ALL_PROXY', 'all_proxy'] as const;
+/** The explicit BROWSE_PROXY_URL opt-out sentinel (#3440). */
+export const DIRECT_PROXY_VALUE = 'direct';
 const LOOPBACK_HOSTS = ['localhost', '127.0.0.1', '[::1]'];
 export const PROXY_TROUBLESHOOTING = 'https://github.com/garrytan/gstack/blob/main/BROWSER.md#proxy-from-environment';
 
@@ -270,7 +273,7 @@ export function withLoopbackBypass(rules: string[]): string {
  */
 export function serverProxyEnv(env: NodeJS.ProcessEnv, platform: NodeJS.Platform = process.platform): { url: string | undefined; source: string; bypass: string; direct: boolean } {
   return {
-    url: env.BROWSE_PROXY_URL === 'direct' ? undefined : env.BROWSE_PROXY_URL || undefined,
+    url: env.BROWSE_PROXY_URL === DIRECT_PROXY_VALUE ? undefined : env.BROWSE_PROXY_URL || undefined,
     source: env.BROWSE_PROXY_SOURCE || 'BROWSE_PROXY_URL',
     bypass: env.BROWSE_PROXY_BYPASS || withLoopbackBypass(noProxyToChromiumRules(env.NO_PROXY || env.no_proxy)),
     direct: explicitDirect(env, platform),
@@ -311,7 +314,7 @@ export function forcesDirect(env: NodeJS.ProcessEnv, platform: NodeJS.Platform =
  * DIRECT_PROXY_ARG, so the opt-out changes nothing and hashes like no proxy.
  */
 export function explicitDirect(env: NodeJS.ProcessEnv, platform: NodeJS.Platform = process.platform): boolean {
-  return platform !== 'linux' && env.BROWSE_PROXY_URL === 'direct';
+  return platform !== 'linux' && env.BROWSE_PROXY_URL === DIRECT_PROXY_VALUE;
 }
 
 /**
@@ -370,7 +373,7 @@ export function resolveProxy(flagUrl: string | null, env: NodeJS.ProcessEnv, pub
   if (flagUrl) {
     [source, raw] = ['--proxy', flagUrl];
   } else if (env.BROWSE_PROXY_URL) {
-    if (env.BROWSE_PROXY_URL === 'direct') return direct();
+    if (env.BROWSE_PROXY_URL === DIRECT_PROXY_VALUE) return direct();
     [source, raw] = ['BROWSE_PROXY_URL', env.BROWSE_PROXY_URL];
   } else {
     const name = STANDARD_PROXY_VARS.find(key => env[key]);

@@ -385,6 +385,17 @@ the lane builds it. In the rules file this is rule 24 of the
 [template](../../captain/templates/CREW.md); a crew whose own rules already took 24 before
 this rule shipped cites this section by name.
 
+**Sizing the run.** A clear feature brief takes the lean run. The lane chooses `--full`
+when the brief already shows a money, auth, secret, security or data risk class, a
+public workflow, protocol or schema migration, an architecture rewrite, or several
+independent areas whose trade-offs one reviewer cannot hold together, and it writes why
+in its report. The controller or owner can ask for the deeper run; their word wins. If
+the lane cannot write the brief because the product outcome, target user, constraints or
+taste decision is unpinned, if the proposal reverses a prior owner decision, or if the
+first question is whether to do the work at all, it starts with the usual owner ask
+instead of `/autoplan` and uses the answer to pin the brief. The exact kind semantics are
+[docs/unattended.md](../../docs/unattended.md#choosing-the-kind).
+
 **What the lane sends.** The plan and its gate in plain language a person outside the
 project can follow: what changes, why now, what the change does, what it costs, the lane's
 pick, and the choices as lettered ask lines ([the ask format](#the-ask-format)). `gstack-owner-brief render --captain --out <run dir>`

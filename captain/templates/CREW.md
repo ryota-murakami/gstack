@@ -142,8 +142,9 @@ Homes are paths in the gstack checkout the lane checked at session start.
     re-pins under a written grant, S1 emergencies (broken install or upgrade, red main,
     a security bug) and fixes from an already-diagnosed, audited problem list. Any other
     bug fix is exempt too (`gstack-autoplan next --kind fix`, R65) and carries a repro on
-    current main or a failing test written first in the PR; a feature gets the lean run (`--kind feature`). Home: `crew/docs/captain.md` (Plan before build),
-    `captain/templates/brief.md`.
+    current main or a failing test written first in the PR; a feature gets the lean run (`--kind feature`) unless its brief already shows a risk-class,
+    public workflow/protocol/schema migration, architecture rewrite or independent multi-area trade-offs (`--full`). If the product outcome or whether
+    to do the work is unpinned, ask before planning. Home: `crew/docs/captain.md` (Plan before build), `captain/templates/brief.md`.
 
 
 ## Crew-specific rules

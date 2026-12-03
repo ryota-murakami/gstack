@@ -145,6 +145,30 @@ describe('/captain skill', () => {
     expect(read('captain/templates/brief.md').replace(/\s+/g, ' ')).toContain('--kind feature');
   });
 
+  test('plan sizing names lean, full and owner-discussion-first cases in crew docs and unattended docs', () => {
+    // Arrange
+    const crewDoc = read('crew/docs/captain.md').replace(/\s+/g, ' ');
+    const crew = read('captain/templates/CREW.md').replace(/\s+/g, ' ');
+    const unattended = read('docs/unattended.md').replace(/\s+/g, ' ');
+
+    // Act
+    const sizing = crewDoc.slice(crewDoc.indexOf('**Sizing the run.**'), crewDoc.indexOf('**What the lane sends.**'));
+    const choosing = unattended.slice(unattended.indexOf('### Choosing the kind'), unattended.indexOf('1. **Dispatch each `ATTEMPT:`.**'));
+
+    // Assert
+    for (const text of [sizing, choosing]) {
+      expect(text).toContain('money, auth, secret, security or data risk class');
+      expect(text).toContain('public workflow, protocol or schema migration');
+      expect(text).toContain('architecture rewrite');
+      expect(text).toContain('product outcome, target user, constraints or taste decision is unpinned');
+    }
+    expect(sizing).toContain('The controller or owner can ask for the deeper run; their word wins');
+    expect(choosing).toContain('Use the smallest run that can review the risk');
+    expect(choosing).toContain('`/office-hours` is the discussion skill');
+    expect(crew).toContain('unless its brief already shows a risk-class');
+    expect(crew).toContain('If the product outcome or whether to do the work is unpinned, ask before planning');
+  });
+
   test('is generic: parameters, not one crew\'s codes, names or repository', () => {
     const files = ['captain/SKILL.md.tmpl', 'crew/docs/captain.md', ...TEMPLATES.map(t => 'captain/templates/' + t)];
     for (const f of files) {

@@ -579,6 +579,26 @@ The example above is the full run. The first `next` also takes `--kind`:
   method, which only an interactive `/autoplan` session reads. Off Capy, and in an
   interactive session, the default stays full; `--ceo-only` stays its own run.
 
+### Choosing the kind
+
+Use the smallest run that can review the risk. A feature whose brief already names the
+change, its user-visible outcome and its boundaries takes `--kind feature`. Take
+`--full` when the brief already shows a money, auth, secret, security or data risk
+class, a public workflow, protocol or schema migration, an architecture rewrite, or
+several independent areas whose trade-offs one reviewer cannot hold together. The lane
+that starts the run picks the kind and writes why in its report; when the controller or
+owner asked for a deeper plan, their word wins. Off Capy and in an interactive session,
+the default is still `--full` unless the caller chooses otherwise.
+
+Some work starts with a discussion before the brief, not with `/autoplan`. Use that
+path when the lane cannot yet write the brief because the product outcome, target user,
+constraints or taste decision is unpinned, when the proposal reverses a prior owner
+decision, or when the first question is whether to do the work at all. On Capy the lane
+asks through the controller in the usual ask format; off Capy `/office-hours` is the
+discussion skill, with `/plan-ceo-review` available when the owner wants a strategy
+review. Once the owner's words pin the brief, the lane sizes and runs `/autoplan` as
+above. A clear ordinary feature does not pay for this extra step.
+
 1. **Dispatch each `ATTEMPT:`.** The native voice is a subagent on the parent's
    own model given the prompt file; the outside voice is a subagent on another
    model family, or `bin/gstack-outside-voice run --runner codex-cli|api

@@ -413,6 +413,15 @@ imported approval row alone is not completion. A later gate revision that asks n
 is answered with the owner's recorded words and says `CARRIED:`; that is the owner's word,
 not a new ask ([carry-forward](../../docs/unattended.md#carry-forward)).
 
+**The owner may answer in the lane's thread.** When the owner writes the gate answer
+there directly, the lane uses those exact words first-hand rather than asking the
+controller to relay them again. It answers the run with the same command plus
+`--owner-in-thread`, imports the approval, and tells the controller in one line. The
+controller checks the row against the gate and reply exactly as it checks a relayed
+one; the row carries `relayed_by: none (owner in lane thread)` instead of naming the
+lane as a relay. This does not widen the lane's authority, and the words must still be the
+owner's exact words, never the lane's own judgment.
+
 **The record.** `gstack-approvals import --autoplan <run dir> --by "<owner>"` (with
 `--stack <b1,b2,...>` for a stacked PR set) writes the approval row (date, the ask, the owner's exact words, the lane that answered as relayer,
 what it covers; a gate answered with `--words-by agent:<id>` is listed under that agent as its own decision, not the owner's words); `gstack-approvals render` puts it in the report and the PR body. Before

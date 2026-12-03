@@ -675,6 +675,12 @@ The example above is the full run. The first `next` also takes `--kind`:
    are then recorded as `answer_words` with `words_by`, never as
    `owner_reply`; a later gate never carries them (`CARRY: no`), and
    `gstack-approvals import` lists that row under the agent, not the owner.
+   When the owner answered directly in the lane's thread rather than through a
+   relay, add `--owner-in-thread`. The decision rows then carry
+   `owner_in_thread: true`, and `gstack-approvals import` marks the approval
+   `relayed_by: none (owner in lane thread)` instead of naming the lane as a
+   relay. The flag is valid only with `--by agent:<id>` and the owner's exact
+   words; it is never a way to mark the agent's own judgment as the owner's.
    They never settle a `uc` item (a user challenge, a reviewer's proposal, a
    day-one or cut question, or a round-cap approval):
    a reply in an agent's own words that would choose one, by `rec`, `as-is`

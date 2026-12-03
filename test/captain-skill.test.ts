@@ -145,6 +145,24 @@ describe('/captain skill', () => {
     expect(read('captain/templates/brief.md').replace(/\s+/g, ' ')).toContain('--kind feature');
   });
 
+  test('a direct owner answer in the lane thread is documented with no relay provenance', () => {
+    // Arrange
+    const doc = read('crew/docs/captain.md').replace(/\s+/g, ' ');
+    const crew = read('captain/templates/CREW.md').replace(/\s+/g, ' ');
+    const ask = read('captain/templates/plan-ask.md').replace(/\s+/g, ' ');
+
+    // Act
+    const direct = doc.slice(doc.indexOf('**The owner may answer in the lane'), doc.indexOf('**The record.**'));
+
+    // Assert
+    expect(direct).toContain('--owner-in-thread');
+    expect(direct).toContain('relayed_by: none (owner in lane thread)');
+    expect(direct).toContain('never the lane');
+    expect(crew).toContain('If the owner answers in your thread');
+    expect(crew).toContain('--owner-in-thread');
+    expect(ask).toContain('relayed_by: none (owner in lane thread)');
+  });
+
   test('is generic: parameters, not one crew\'s codes, names or repository', () => {
     const files = ['captain/SKILL.md.tmpl', 'crew/docs/captain.md', ...TEMPLATES.map(t => 'captain/templates/' + t)];
     for (const f of files) {

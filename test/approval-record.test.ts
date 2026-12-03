@@ -297,13 +297,13 @@ describe('the rendered table is display only', () => {
   });
 });
 
-function autoplanRun(dir: string, answers: Array<{ by: string; words?: string; at: string; p1: string; own?: boolean }>) {
+function autoplanRun(dir: string, answers: Array<{ by: string; words?: string; at: string; p1: string; own?: boolean; direct?: boolean }>) {
   const rows = [];
   for (const a of answers) {
     for (const id of ['d1', 'p1']) rows.push({
       schema_version: 1, run: 'run-1', id: `run-1-${id}`, label: id.toUpperCase(), title: id === 'p1' ? 'Plan approval' : 'Split the CLI [run-1-ceo-native-2]',
       options: ['a', 'b'], recommended: 'a', kind: id === 'p1' ? 'approval' : 'auto', status: 'approved', gate_rev: 1,
-      chosen: id === 'p1' ? a.p1 : 'a', answered_at: a.at, reply: a.words ?? 'rec', answered_by: a.by, ...(a.by === 'human' ? {} : a.own ? { answer_words: a.words, words_by: a.by } : { owner_reply: a.words }),
+      chosen: id === 'p1' ? a.p1 : 'a', answered_at: a.at, reply: a.words ?? 'rec', answered_by: a.by, ...(a.by === 'human' ? {} : a.own ? { answer_words: a.words, words_by: a.by } : { owner_reply: a.words, ...(a.direct ? { owner_in_thread: true } : {}) }),
     });
   }
   fs.writeFileSync(path.join(dir, 'decisions.jsonl'), rows.map(r => JSON.stringify(r)).join('\n') + '\n');
@@ -332,6 +332,21 @@ describe('import --autoplan', () => {
     if ('code' in rows) throw new Error(rows.message);
     expect(rows.map(r => [r.by, r.words])).toEqual([['Garry, relayed by agent:GSTA-36', 'Do it'], ["agent:GSTA-36, its own decision (not the owner's words)", 'Accepted on the standing approval']]);
     expect(rows.map(r => r.words_by ?? null)).toEqual([null, 'agent:GSTA-36']);
+  });
+
+  test('an owner answer direct in the lane thread imports with relayed_by none rather than as a relay', () => {
+    // Arrange
+    const run = tmp('appr-run-');
+    autoplanRun(run, [{ by: 'agent:lane-a', words: 'Do it', at: '2026-10-20T21:35:42.697Z', p1: 'a', direct: true }]);
+
+    // Act
+    const rows = importAutoplan(run, 'b', 'Garry');
+
+    // Assert
+    if ('code' in rows) throw new Error(rows.message);
+    expect(rows[0]!.by).toBe('Garry, direct in lane thread (relayed_by: none; recorded by agent:lane-a)');
+    expect(rows[0]!.relayed_by).toBe('none (owner in lane thread)');
+    expect(rows[0]!.words).toBe('Do it');
   });
 
   test('a default run id whose YYYYMMDDHHMMSS stamp passes Luhn still imports (capy-captain-flow flake)', () => {

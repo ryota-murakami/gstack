@@ -149,6 +149,26 @@ describe('R5: gate answers carry provenance', () => {
     for (const r of answered) expect(r).toMatchObject({ answered_by: 'agent:GSTA-29', owner_reply: 'keep the plan as written', owner_reply_parsed: false });
     expect(fs.readFileSync(path.join(out, 'review-record.md'), 'utf8')).toMatch(/answered by agent:GSTA-29/);
   });
+
+  // Value: protects=an owner answer given directly in the lane thread is recorded with that provenance instead of looking relayed;
+  // fails_when=--owner-in-thread is rejected, dropped, or accepted for an agent's own words; why_new=#4331; seam=answer CLI; no_claim=the controller's report text
+  test('--owner-in-thread marks a direct owner answer and is refused with --words-by', () => {
+    // Arrange
+    const directRun = agreedRun('owner-in-thread');
+    const ownWordsRun = agreedRun('owner-in-thread-own-words');
+
+    // Act
+    const ok = autoplan(['answer', '--out', directRun, '--gate-rev', '1', '--reply', 'all as-is', '--by', 'agent:lane-a', '--owner-reply', 'keep the plan as written', '--owner-in-thread']);
+    const own = autoplan(['answer', '--out', ownWordsRun, '--gate-rev', '1', '--reply', 'all as-is', '--by', 'agent:lane-a', '--owner-reply', 'my call', '--words-by', 'agent:lane-a', '--owner-in-thread']);
+
+    // Assert
+    expect(ok.status, ok.stderr).toBe(0);
+    const answered = decisions(directRun).filter(r => r.status !== 'pending');
+    expect(answered.length).toBeGreaterThan(0);
+    for (const r of answered) expect(r).toMatchObject({ answered_by: 'agent:lane-a', owner_reply: 'keep the plan as written', owner_in_thread: true });
+    expect(own.status).toBe(3);
+    expect(own.stderr).toMatch(/owner-in-thread/);
+  });
 });
 
 describe('B-b/B-c: recommend binds rec to the render the owner saw; the owner reply must match the relay', () => {

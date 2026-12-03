@@ -137,7 +137,8 @@ Homes are paths in the gstack checkout the lane checked at session start.
     to the work, is your first act after the session-start check; send `CONTROLLER` the plan and its gate in plain
     language with the recommended reply named; build only after the owner's word is
     answered into the run and it reports `APPROVED`; record it with `gstack-approvals
-    import --autoplan`. New scope taken on part-way gets the same. Exempt: read-only
+    import --autoplan`. If the owner answers in your thread, use their exact words with
+    `--owner-in-thread` and tell `CONTROLLER` in one line; the row has no relay. New scope taken on part-way gets the same. Exempt: read-only
     lanes, the daily flaky pass's repairs, slot stamps, CHANGELOG-only resolves, cap
     re-pins under a written grant, S1 emergencies (broken install or upgrade, red main,
     a security bug) and fixes from an already-diagnosed, audited problem list. Any other

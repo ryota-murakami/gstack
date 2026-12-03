@@ -48,6 +48,8 @@ export interface ApprovalRow {
   scope: string; pending: string; outcome: Outcome; source: string; branch: string; recorded_at: string;
   /** Set by import when the gate was answered in an agent's own words (--words-by); lib/plan-record.ts refuses such a row as a plan approval. */
   words_by?: string;
+  /** `none (owner in lane thread)` when the owner answered the lane directly and no controller relay happened. */
+  relayed_by?: string;
   /** Set by gstack-approvals gate only: lib/gate-dispositions.ts's checksum over the row's canonical fields (catches an edit; not authentication). */
   digest?: string;
 }
@@ -395,7 +397,7 @@ export function approvalsGrantStopSpans(text: string): Array<{ line: number; fro
 }
 
 interface DecisionLike { id?: string; run?: string; title?: string; status?: string; chosen?: string | null; recommended?: string | null; gate_rev?: number; answered_at?: string; answered_by?: string; reply?: string; owner_reply?: string; answer_words?: string; words_by?: string; carried_from?: string; label?: string; chosen_text?: string;
-  carried_gate_from?: string; carried_gate_rev?: number; carried_answered_by?: string; carried_under?: string; carry_check?: string }
+  carried_gate_from?: string; carried_gate_rev?: number; carried_answered_by?: string; carried_under?: string; carry_check?: string; owner_in_thread?: boolean }
 
 const stripRef = (t: string) => t.replace(/\s*\[[^\]]*\]\s*$/, '').trim();
 
@@ -453,8 +455,10 @@ export function importAutoplan(runDir: string, branch: string, by?: string): App
     const answerer = first.answered_by ?? 'unknown';
     const carried = p1?.carried_gate_from ? p1 : undefined;
     const relayed = carried?.carried_answered_by && carried.carried_answered_by !== 'human' ? `, relayed by ${carried.carried_answered_by}` : '';
+    const direct = first.owner_in_thread === true;
     const who = first.words_by ? `${first.words_by}, its own decision (not the owner's words)`
       : carried ? `${by ?? 'the owner'} (words from gate_rev ${carried.carried_gate_rev}${relayed}), carried forward by gstack-autoplan`
+      : direct ? `${by ?? 'the owner'}, direct in lane thread (relayed_by: none; recorded by ${answerer})`
       : answerer === 'human' ? (by ? `${by}, typed at the gate` : 'the owner, typed at the gate') : `${by ?? 'the owner'}, relayed by ${answerer}`;
     const unseen = items.filter(r => r.carried_under).map(r => stripRef(r.title ?? ''));
     const checked = [...new Set(items.map(r => r.carry_check).filter((c): c is string => !!c))];
@@ -472,7 +476,7 @@ export function importAutoplan(runDir: string, branch: string, by?: string): App
       source: `autoplan:${runId}@gate_rev=${rev}`,
     }, branch, new Date(first.answered_at!), { id: runId, at: { ask: askHead.length, source: 'autoplan:'.length } });
     if ('code' in built) return built;
-    out.push(first.words_by ? { ...built, words_by: first.words_by } : built);
+    out.push(first.words_by ? { ...built, words_by: first.words_by } : direct ? { ...built, relayed_by: 'none (owner in lane thread)' } : built);
   }
   return out;
 }

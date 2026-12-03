@@ -42,5 +42,6 @@ option ("A2") takes that option instead.
 
 When the answer comes back, record it before the work starts. For an autoplan gate:
 `gstack-autoplan answer --out <run dir> --gate-rev <n> --reply <tokens> --rec-hash <h> --by agent:<thread> --owner-reply "<exact words>"`,
-then `gstack-approvals import --autoplan <run dir> --by "<owner>"` (the tool records the relayer). For any
+then `gstack-approvals import --autoplan <run dir> --by "<owner>"` (the tool records the relayer). If the owner answered directly in
+your thread, add `--owner-in-thread` so the row records `relayed_by: none (owner in lane thread)`, and tell `CONTROLLER` in one line. For any
 other plan: `gstack-approvals add --ask "<what>" --words "<exact words>" --by "<owner> (via <controller>)" --scope "<what it covers>"`.

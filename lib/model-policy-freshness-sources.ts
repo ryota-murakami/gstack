@@ -77,11 +77,12 @@ export async function fetchOfficialSource(id: SourceId, fetcher: Fetcher = fetch
   return withinDeadline(task(), FRESHNESS_BOUNDS.responseMs, controller);
 }
 
-function section(text: string, title: string): string {
+function section(text: string, title: string, aliases: string[] = []): string {
   const tokens = marked.lexer(text);
-  if (tokens.filter(token => token.type === 'heading' && token.text === title).length !== 1) throw new Error(`missing-or-ambiguous-section:${title}`);
-  const start = tokens.findIndex(token => token.type === 'heading' && token.text === title);
-  if (start < 0) throw new Error(`missing-section:${title}`);
+  const titles = [title, ...aliases];
+  const matches = tokens.flatMap((token, index) => token.type === 'heading' && titles.includes(token.text) ? [{ index, text: token.text }] : []);
+  if (matches.length !== 1) throw new Error(`missing-or-ambiguous-section:${title}`);
+  const start = matches[0].index;
   const heading = tokens[start] as { depth: number };
   const end = tokens.findIndex((token, index) => index > start && token.type === 'heading' && token.depth <= heading.depth);
   return tokens.slice(start + 1, end < 0 ? undefined : end).map(token => token.raw).join('');
@@ -118,7 +119,7 @@ export function lifecycleDate(value: string): string | null {
 }
 
 function anthropicModels(text: string): ParsedSource {
-  const compare = section(text, 'Compare models');
+  const compare = section(text, 'Compare models', ['Latest models']);
   const table = tables(compare).find(table => table[0][0] === 'Feature');
   if (!table || table[0].length < 3) throw new Error('missing-comparison-table');
   const ids = table.find(row => row[0] === 'Claude API ID')?.slice(1).map(modelId);
@@ -150,7 +151,20 @@ function openaiModels(text: string): ParsedSource {
   const catalog = section(text, 'Browse our full catalog of models');
   const lineup = [...catalog.matchAll(/^- \[[^\]]+\]\(\/api\/docs\/models\/([a-z0-9.-]+)\.md\): /gm)].map(match => modelId(match[1]));
   if (!lineup.length) throw new Error('missing-model-catalog');
-  const recommendations = { frontier: choose(/^Start here for complex reasoning and coding\.$/i), smart: choose(/^Balance intelligence and cost\.$/i) };
+
+  // OpenAI moved the two recommendations out of the featured-list descriptions
+  // and into the opening paragraph. Both shapes stay exact-match and fail
+  // closed: a half-recognized shape is evidence of another source migration,
+  // never a reason to guess a frontier or smart default.
+  const introFrontier = [...text.matchAll(/use \[[^\]]+\]\(\/api\/docs\/models\/([a-z0-9.-]+)(?:\.md)?\), our flagship model for complex reasoning and coding/gi)];
+  const introSmart = [...text.matchAll(/choose \[[^\]]+\]\(\/api\/docs\/models\/([a-z0-9.-]+)(?:\.md)?\) to balance intelligence and cost/gi)];
+  let recommendations: { frontier: string; smart: string };
+  if (introFrontier.length || introSmart.length) {
+    if (introFrontier.length !== 1 || introSmart.length !== 1) throw new Error('unrecognized-recommendation-structure');
+    recommendations = { frontier: modelId(introFrontier[0][1]), smart: modelId(introSmart[0][1]) };
+  } else {
+    recommendations = { frontier: choose(/^Start here for complex reasoning and coding\.$/i), smart: choose(/^Balance intelligence and cost\.$/i) };
+  }
   if (!Object.values(recommendations).every(id => lineup.includes(id))) throw new Error('recommendation-not-in-catalog');
   return { recommendations, lineup };
 }
@@ -174,15 +188,16 @@ function anthropicLifecycle(text: string): ParsedSource {
 function openaiLifecycle(text: string): ParsedSource {
   const upcoming = section(text, 'Upcoming deprecations');
   const allTables = tables(text);
-  const modelTables = allTables.filter(table => table[0][0] === 'Shutdown date' && /^(?:Model (?:\/ system|family \/ snapshot|snapshot)|Deprecated model|Legacy model)$/.test(table[0][1]));
+  const modelTables = allTables.filter(table => table[0][0] === 'Shutdown date' && /^(?:Model (?:\/ system|family \/ snapshot|snapshot)|Deprecated model|Legacy model|Affected model(?: or feature)?)$/.test(table[0][1]));
   if (!upcoming || !modelTables.length) throw new Error('missing-deprecation-tables');
   const lifecycle = modelTables.flatMap(table => table.slice(1).flatMap(row => {
-    if (/^(?:Videos API|Assistants API|OpenAI-Beta: |New fine-tuning training on )/.test(row[1]) || row[1].startsWith('`/')) return [];
-    const floor = row[0].startsWith('at earliest ');
-    const date = lifecycleDate(row[0].replace(/^at earliest /, ''));
-    if (!date) throw new Error('missing-shutdown-date');
+    if (/^(?:Videos API|Assistants API|OpenAI-Beta: |New fine-tuning training on |Evals API and dashboard|Agent Builder$)/.test(row[1]) || row[1].startsWith('`/')) return [];
     const ids = [...row[1].matchAll(/`([a-z0-9.-]+)`/g)].map(match => modelId(match[1]));
     if (!ids.length) throw new Error('unrecognized-deprecated-model-cell');
+    const dateCell = row[0].replaceAll('**', '').trim();
+    const floor = dateCell.startsWith('at earliest ') || / Earliest estimate$/i.test(dateCell);
+    const date = lifecycleDate(dateCell.replace(/^at earliest /, '').replace(/ Earliest estimate$/i, ''));
+    if (!date) throw new Error('missing-shutdown-date');
     return ids.map(modelId => ({ modelId, state: 'deprecated' as const, deadline: floor ? null : date, supportFloor: floor ? date : null }));
   }));
   return { lifecycle };

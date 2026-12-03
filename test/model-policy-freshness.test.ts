@@ -67,6 +67,50 @@ describe('official recommendation and lifecycle structures', () => {
     expect(() => parseOfficialSource('openai-lifecycle', unticked)).toThrow('unrecognized-deprecated-model-cell');
   });
 
+  test('current official source shapes parse without weakening the exact-match contract', () => {
+    // Arrange: the shapes live official docs used after the 2026-11 source migration.
+    const anthropicCurrent = freshnessFixture('anthropic-models').replace('## Compare models', '## Latest models');
+    const openAiModelsCurrent = `If you're not sure where to start, use [GPT-6 Astra](/api/docs/models/gpt-6-astra), our flagship model for complex reasoning and coding. Choose [GPT-6.1 Sol](/api/docs/models/gpt-6.1-sol) to balance intelligence and cost, or [GPT-6 Luna](/api/docs/models/gpt-6-luna) for cost-sensitive, high-volume workloads.
+
+` + freshnessFixture('openai-models');
+    const openAiLifecycleCurrent = `# Deprecations
+
+## Upcoming deprecations
+
+| Shutdown date | Affected model | Status | Recommended replacement | Notice date |
+| --- | --- | --- | --- | --- |
+| **Apr 1, 2027** | \`gpt-5.3-codex\` | Deprecated | \`gpt-6.2-sol\` | Oct 1, 2026 |
+| **Jun 13, 2024** Earliest estimate | \`gpt-4-0314\` | Deprecated | \`gpt-4o\` | Jun 13, 2023 |
+
+## Past deprecations
+
+| Shutdown date | Affected model or feature | Listed replacement | Notice date |
+| --- | --- | --- | --- |
+| **Dec 1, 2026** | \`gpt-image-1-mini\` | \`gpt-image-2.6-sunburst\` | Jun 2, 2026 |
+| **Nov 30, 2026** | Evals API and dashboard | Promptfoo | Jun 3, 2026 |
+| **Nov 30, 2026** | \`/v1/prompts\` and reusable prompt objects | Move prompts into code | Jun 3, 2026 |
+`;
+
+    // Act
+    const anthropic = parseOfficialSource('anthropic-models', anthropicCurrent);
+    const openAiModels = parseOfficialSource('openai-models', openAiModelsCurrent);
+    const openAiLifecycle = parseOfficialSource('openai-lifecycle', openAiLifecycleCurrent);
+
+    // Assert
+    expect(anthropic.recommendations).toEqual({ frontier: 'claude-fable-5-1', smart: 'claude-opus-5-5' });
+    expect(openAiModels.recommendations).toEqual({ frontier: 'gpt-6-astra', smart: 'gpt-6.1-sol' });
+    expect(openAiLifecycle.lifecycle).toEqual([
+      { modelId: 'gpt-5.3-codex', state: 'deprecated', deadline: '2027-04-01', supportFloor: null },
+      { modelId: 'gpt-4-0314', state: 'deprecated', deadline: null, supportFloor: '2024-06-13' },
+      { modelId: 'gpt-image-1-mini', state: 'deprecated', deadline: '2026-12-01', supportFloor: null },
+    ]);
+    expect(() => parseOfficialSource('anthropic-models', `${anthropicCurrent}
+## Compare models
+Duplicate`)).toThrow('ambiguous-section');
+    expect(() => parseOfficialSource('openai-models', openAiModelsCurrent.replace('Choose [GPT-6.1 Sol', 'Missing [GPT-6.1 Sol'))).toThrow('unrecognized-recommendation-structure');
+    expect(() => parseOfficialSource('openai-lifecycle', openAiLifecycleCurrent.replace('`gpt-image-1-mini`', 'gpt-image-1-mini'))).toThrow('unrecognized-deprecated-model-cell');
+  });
+
   test('missing required structures and semantic drift fail closed', () => {
     expect(() => parseOfficialSource('anthropic-models', freshnessFixture('anthropic-models').replace('Claude API ID', 'Google Cloud ID'))).toThrow('missing-api-id-row');
     expect(() => parseOfficialSource('anthropic-models', freshnessFixture('anthropic-models').replace('for demanding reasoning', 'for unexplained goals'))).toThrow('unrecognized-recommendation');

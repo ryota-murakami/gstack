@@ -466,3 +466,69 @@ describe('removed paths in lanes (#3529)', () => {
     });
   });
 });
+
+describe('removed tests invoked by runner configs (#3537)', () => {
+  const PACKAGE_READER = "const test = require('node:test');\nconst assert = require('node:assert');\nconst fs = require('node:fs');\nconst path = require('node:path');\ntest('package json parses', () => assert.equal(JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'package.json'), 'utf8')).name, 'fixture'));\n";
+  const VALIDATES_SCRIPTS = "const test = require('node:test');\nconst assert = require('node:assert');\ntest('package scripts are valid', () => assert.ok(true));\n";
+  const pkg = JSON.stringify({ name: 'fixture', version: '1.0.0', scripts: { smoke: 'node --test test/util.test.js', generate: 'node gen.js' } }, null, 2) + '\n';
+
+  test('incidental package.json coverage does not waive a removed test its script invokes', () => {
+    // Arrange
+    const repo = fixture({ baseFiles: { 'package.json': pkg, 'test/package-json.test.js': PACKAGE_READER } });
+
+    // Act
+    commit(repo, { 'test/util.test.js': null });
+    const r = lanes(repo);
+
+    // Assert
+    expect(r.check.status).toBe('fail');
+    expect(r.check.code).toBe('PREGATE_NO_LANE');
+    expect(r.removed).toEqual([]);
+  });
+
+  test('another test invoked by the same package script does not waive the removed one', () => {
+    // Arrange
+    const both = JSON.stringify({ name: 'fixture', version: '1.0.0', scripts: { smoke: 'node --test test/util.test.js test/retry.test.js', generate: 'node gen.js' } }, null, 2) + '\n';
+    const repo = fixture({ baseFiles: { 'package.json': both } });
+
+    // Act
+    commit(repo, { 'test/util.test.js': null });
+    const r = lanes(repo);
+
+    // Assert
+    expect(r.check.status).toBe('fail');
+    expect(r.check.code).toBe('PREGATE_NO_LANE');
+    expect(r.removed).toEqual([]);
+  });
+
+  test('explicit dependencies coverage can waive a removed test its package script invokes', () => {
+    // Arrange
+    const pregate = { ...BASE_PREGATE, dependencies: { ...BASE_PREGATE.dependencies, 'package.json': ['test/package-scripts.test.js'] } };
+    const repo = fixture({ pregate, baseFiles: { 'package.json': pkg, 'test/package-scripts.test.js': VALIDATES_SCRIPTS } });
+
+    // Act
+    commit(repo, { 'test/util.test.js': null });
+    const r = lanes(repo);
+
+    // Assert
+    expect(r.check.status).not.toBe('fail');
+    expect(r.check.code).not.toBe('PREGATE_NO_LANE');
+    expect(r.lines.join('\n')).toContain('test/package-scripts.test.js');
+    expect(r.lines.join('\n')).not.toContain("'test/util.test.js'");
+  });
+
+  test('dependencies coverage for the removed test itself can waive a package script reference', () => {
+    // Arrange
+    const pregate = { ...BASE_PREGATE, dependencies: { ...BASE_PREGATE.dependencies, 'test/util.test.js': ['test/retry.test.js'] } };
+    const repo = fixture({ pregate, baseFiles: { 'package.json': pkg } });
+
+    // Act
+    commit(repo, { 'test/util.test.js': null });
+    const r = lanes(repo);
+
+    // Assert
+    expect(r.check.status).not.toBe('fail');
+    expect(r.check.code).not.toBe('PREGATE_NO_LANE');
+    expect(r.lines.join('\n')).toContain('test/retry.test.js');
+  });
+});

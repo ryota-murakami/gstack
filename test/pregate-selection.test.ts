@@ -46,6 +46,17 @@ describe('workflow lanes (parser over .github/workflows)', () => {
     expect(parseWorkflow('ci.yml', text, 'win32')[0]!.tier).toBe('platform');
   });
 
+  test('literal Python, Go, Ruby and bats test paths in run steps join the lane file set', () => {
+    // Arrange
+    const text = 'jobs:\n  unit:\n    runs-on: ubuntu-24.04\n    steps:\n      - run: |\n          python3 -m pytest tests/test_alpha.py\n          go test ./pkg/alpha_test.go\n          rspec spec/models/user_spec.rb\n          bats test/cli.bats\n';
+
+    // Act
+    const lanes = parseWorkflow('ci.yml', text, 'linux');
+
+    // Assert
+    expect(lanes[0]!.testFiles).toEqual(['tests/test_alpha.py', 'pkg/alpha_test.go', 'spec/models/user_spec.rb', 'test/cli.bats']);
+  });
+
   test('a verify-only shard step is not a test lane', () => {
     const lanes = parseWorkflow('w.yml', 'jobs:\n  v:\n    runs-on: ubuntu-24.04\n    steps:\n      - run: bun run scripts/test-free-shards.ts --windows-only --ci-verify x\n');
     expect(lanes[0]!.runsTests).toBe(false);
@@ -1232,4 +1243,77 @@ describe('a declared runner gets only the files its tool runs', () => {
     expect(pyOnly.out).toMatch(/^tests {6}lanes {5}pass .*no selected file is one the declared runner can run; 1 selected file\(s\) the declared runner cannot run \(not run, not counted as covered\): test\/resize_test\.py/m);
     expect(pyOnly.status).toBe(EXIT.ok);
   }, 60_000);
+});
+
+describe('runner-config test invocation edges (#3537)', () => {
+  const SMOKE = "const test = require('node:test');\nconst assert = require('node:assert');\ntest('smoke', () => assert.ok(true));\n";
+  const pkg = (smokeCommand: string) => JSON.stringify({ name: 'fixture', version: '1.0.0', scripts: { test: 'node --test test/*.test.js', smoke: smokeCommand, generate: 'node gen.js' } }, null, 2) + '\n';
+  const lanes = (repo: FixtureRepo) => {
+    const r = pregate(repo, ['--stage', 'tests']);
+    const lane = check(repo, 'lanes');
+    const lines: string[] = lane.lines ?? [];
+    return { ...r, lane, lines, selected: lines.join('\n') };
+  };
+
+  test('editing package.json runs a test its script directly invokes', () => {
+    // Arrange
+    const original = pkg('node --test test/smoke.test.js');
+    const repo = fixture({ baseFiles: { 'package.json': original, 'test/smoke.test.js': SMOKE } });
+
+    // Act
+    commit(repo, { 'package.json': original.replace('node --test test/smoke.test.js', 'node --test --test-reporter=spec test/smoke.test.js') });
+    const r = lanes(repo);
+
+    // Assert
+    expect(r.lane.status).not.toBe('fail');
+    expect(r.lane.code).not.toBe('PREGATE_NO_LANE');
+    expect(r.selected).toContain('test/smoke.test.js');
+  });
+
+  test('editing a Makefile runs a test its recipe directly invokes', () => {
+    // Arrange
+    const original = 'smoke:\n\tnode --test test/smoke.test.js\n';
+    const repo = fixture({ baseFiles: { 'Makefile': original, 'test/smoke.test.js': SMOKE } });
+
+    // Act
+    commit(repo, { 'Makefile': `${original}\n# recipe ownership note\n` });
+    const r = lanes(repo);
+
+    // Assert
+    expect(r.lane.status).not.toBe('fail');
+    expect(r.lane.code).not.toBe('PREGATE_NO_LANE');
+    expect(r.selected).toContain('test/smoke.test.js');
+  });
+
+  test('editing a workflow runs a test its run step directly invokes', () => {
+    // Arrange
+    const original = 'name: Free Tests\non: [push]\njobs:\n  unit:\n    runs-on: ubuntu-24.04\n    steps:\n      - run: node --test test/smoke.test.js\n';
+    const repo = fixture({ baseFiles: { '.github/workflows/free-tests.yml': original, 'test/smoke.test.js': SMOKE } });
+
+    // Act
+    commit(repo, { '.github/workflows/free-tests.yml': `${original}# workflow ownership note\n` });
+    const r = lanes(repo);
+
+    // Assert
+    expect(r.lane.status).not.toBe('fail');
+    expect(r.lane.code).not.toBe('PREGATE_NO_LANE');
+    expect(r.selected).toContain('test/smoke.test.js');
+  });
+
+  test('runner config resolution covers extensionless JS paths and dotted Python modules', () => {
+    // Arrange
+    const repo = fixture({ baseFiles: {
+      'package.json': pkg('node --test test/util.test'),
+      'Makefile': 'smoke:\n\tpython3 -m unittest tests.test_alpha\n',
+      'tests/__init__.py': '',
+      'tests/test_alpha.py': 'import unittest\nclass T(unittest.TestCase):\n    def test_a(self):\n        pass\n',
+    } });
+
+    // Act
+    const graph = buildGraph(repo.work);
+
+    // Assert
+    expect(testsFor(graph, 'package.json').tests).toContain('test/util.test.js');
+    expect(testsFor(graph, 'Makefile').tests).toContain('tests/test_alpha.py');
+  });
 });

@@ -35,11 +35,12 @@ import * as path from 'node:path';
 import { matchesAny } from '../ship-policy';
 import { djangoEdges } from './django';
 import { rustEdges } from './rust';
+import { parseWorkflow } from './workflows';
 
 export const SOURCE_EXT = /\.(?:[cm]?[jt]sx?|py|rb|sh|bash|go|rs|dart)$/;
 export const TEST_FILE_RE = /(?:^|\/)(?:test|tests|spec|__tests__)\/.*\.(?:test|spec)\.[cm]?[jt]sx?$|(?:^|\/)[^/]*\.(?:test|spec)\.[cm]?[jt]sx?$|(?:^|\/)test_[^/]*\.py$|_test\.(?:py|go|rb)$|_spec\.rb$|(?:^|\/)[^/]*\.bats$|(?:^|\/)test\/(?:.*\/)?[^/]*_test\.dart$/;
 
-export interface Edge { from: string; via: 'import' | 'literal' | 'convention' | 'declared' | 'generated' | 'framework' }
+export interface Edge { from: string; via: 'import' | 'literal' | 'convention' | 'declared' | 'generated' | 'framework' | 'runner' }
 export interface Graph {
   files: Set<string>;
   tests: Set<string>;
@@ -529,6 +530,122 @@ export interface BuildOptions {
   goneSources?: Map<string, string>;
 }
 
+/** A command segment that directly invokes a test runner. Positive matching is enough here: an unrecognised runner adds no edge, so the file keeps its ordinary no-lane failure rather than gaining coverage. */
+const RUNNER_INVOKE = /(?:^|[\s;&|(])(?:\S*\/)?(?:node\s+--test|bun\s+test|deno\s+test|vitest(?:\s+run)?|jest|mocha|ava|playwright\s+test|pytest|python3?\s+-m\s+(?:unittest|pytest)|dart\s+test|flutter\s+test|bats|rspec)(?=\s|$)/;
+const TEST_EXTS = ['.ts', '.tsx', '.js', '.jsx', '.mjs', '.cjs', '.mts', '.cts', '.py', '.bats', '.dart', '.go', '.rb'];
+
+/** Shell-ish words in one segment, with simple single/double quote removal. This is positive evidence only, not a shell parser. */
+function shellWords(segment: string): string[] {
+  return (segment.match(/"[^"\n]*"|'[^'\n]*'|[^\s]+/g) ?? []).map(word => {
+    const unquoted = word.length >= 2 && ((word.startsWith('"') && word.endsWith('"')) || (word.startsWith("'") && word.endsWith("'"))) ? word.slice(1, -1) : word;
+    return unquoted.replace(/\\$/, '').replace(/,$/, '');
+  });
+}
+
+/** `cur` after a leading literal `cd`/`pushd` in one simple command segment; null means unknown, so no positive edge is taken from it. */
+function runnerConfigDir(cur: string | null, segment: string): string | null {
+  const m = /^\s*(?:cd|pushd)\s+([^\s;&|]+)\s*$/.exec(segment);
+  if (!m) return cur;
+  if (cur === null) return null;
+  const target = m[1]!.replace(/^['"]|['"]$/g, '');
+  if (!target || /[$`~*?[\]{}'"\\\s]/.test(target) || path.posix.isAbsolute(target)) return null;
+  const next = normalize(path.posix.join(cur, target)).replace(/\/$/, '');
+  return next === '.' ? '' : next === '..' || next.startsWith('../') ? null : next;
+}
+
+/**
+ * Resolves the tests one shell command directly invokes.
+ *
+ * Only segments containing a recognised runner invocation contribute. Exact
+ * repo-relative or cwd-relative paths count, as do extensionless JS/TS paths,
+ * dotted Python module names and the other test extensions. Globs and variable
+ * expansions deliberately do not: they are not a named test, and missing
+ * positive evidence leaves the safer no-lane result in place.
+ *
+ * @param command - Shell command text to inspect; compound commands are split on shell separators.
+ * @param startDir - Repo-relative directory the command starts in, normally the package or Makefile directory.
+ * @param testFiles - Repo-relative test paths, including merge-base paths supplied for removed tests.
+ * @returns Sorted repo-relative test paths the command positively invokes.
+ */
+export function runnerInvokedTests(command: string, startDir: string, testFiles: ReadonlySet<string>): string[] {
+  const found = new Set<string>();
+  let cur: string | null = startDir;
+  const consider = (raw: string) => {
+    if (!raw || raw.includes('$') || raw.includes('`') || /[*?[\]{}]/.test(raw)) return;
+    const token = raw.replace(/^\.\//, '').replace(/\\/g, '/');
+    const rel = normalize(path.posix.join(cur ?? '', token));
+    if (cur !== null && !rel.startsWith('../')) {
+      if (testFiles.has(rel)) found.add(rel);
+      for (const ext of TEST_EXTS) if (testFiles.has(rel + ext)) found.add(rel + ext);
+    }
+    if (!token.includes('/') && /^[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)+$/.test(token)) {
+      const py = `${token.split('.').join('/')}.py`;
+      if (testFiles.has(py)) found.add(py);
+    }
+  };
+  for (const rawSegment of command.split(/&&|\|\||[;|\n]/)) {
+    const segment = rawSegment.trim().replace(/^@+/, '');
+    const before = cur;
+    cur = runnerConfigDir(cur, segment);
+    if (!RUNNER_INVOKE.test(segment)) continue;
+    cur = before;
+    for (const word of shellWords(segment)) consider(word);
+  }
+  return [...found].sort();
+}
+
+/** package.json script texts, each starting in the package directory where the package manager runs it. */
+function packageRunnerCommands(rel: string, source: string): Array<{ command: string; startDir: string }> {
+  let pkg: { scripts?: unknown };
+  try { pkg = JSON.parse(source); } catch { return []; }
+  if (!pkg.scripts || typeof pkg.scripts !== 'object' || Array.isArray(pkg.scripts)) return [];
+  const dir = path.posix.dirname(rel);
+  const startDir = dir === '.' ? '' : dir;
+  return Object.values(pkg.scripts).filter((command): command is string => typeof command === 'string').map(command => ({ command, startDir }));
+}
+
+/** Makefile recipe lines. Make requires the recipe tab; comments and variable assignments are not execution evidence. */
+function makefileRunnerCommands(rel: string, source: string): Array<{ command: string; startDir: string }> {
+  const dir = path.posix.dirname(rel);
+  const startDir = dir === '.' ? '' : dir;
+  return source.split('\n').filter(line => line.startsWith('\t')).map(line => ({ command: line.slice(1), startDir }));
+}
+
+/** Tests a workflow directly invokes, using parseWorkflow's working-directory-aware literal extraction plus the runner scanner for Python and dotted-module forms. */
+function workflowRunnerTests(rel: string, source: string, testFiles: ReadonlySet<string>, scripts: Record<string, string>): string[] {
+  const found = new Set<string>();
+  try {
+    for (const lane of parseWorkflow(path.posix.basename(rel), source, process.platform, scripts)) {
+      for (const test of lane.testFiles) if (testFiles.has(test)) found.add(test);
+      for (const command of lane.commands) for (const test of runnerInvokedTests(command, '', testFiles)) found.add(test);
+    }
+  } catch { /* an unparsable workflow adds no positive evidence */ }
+  return [...found].sort();
+}
+
+/**
+ * Resolves the tests a runner-configuration file directly invokes.
+ *
+ * This exists for pregate lane selection: editing a package.json script,
+ * Makefile recipe or workflow run step must run the test that entry invokes,
+ * while a removed test it still names must not be hidden by unrelated tests of
+ * the configuration file itself.
+ *
+ * @param rel - Repo-relative configuration path; only package.json, Makefile-style names and `.github/workflows/*.yml` scan.
+ * @param source - Configuration file text.
+ * @param testFiles - Repo-relative test paths, including merge-base paths supplied for removed tests.
+ * @param scripts - Root package scripts used when expanding workflow `npm run` / `bun run` invocations.
+ * @returns Sorted repo-relative test paths the configuration positively invokes.
+ */
+export function runnerConfigTests(rel: string, source: string, testFiles: ReadonlySet<string>, scripts: Record<string, string> = {}): string[] {
+  const base = path.posix.basename(rel);
+  const found = new Set<string>();
+  if (base === 'package.json') for (const c of packageRunnerCommands(rel, source)) for (const test of runnerInvokedTests(c.command, c.startDir, testFiles)) found.add(test);
+  if (/^(?:GNUmakefile|Makefile|makefile)$/.test(base)) for (const c of makefileRunnerCommands(rel, source)) for (const test of runnerInvokedTests(c.command, c.startDir, testFiles)) found.add(test);
+  if (/^\.github\/workflows\/[^/]+\.ya?ml$/.test(rel)) for (const test of workflowRunnerTests(rel, source, testFiles, scripts)) found.add(test);
+  return [...found].sort();
+}
+
 /** The whole-repo reverse graph. Files over maxBytes (default 2 MiB) are skipped: generated bundles, not tests. */
 export function buildGraph(repoRoot: string, opts: BuildOptions = {}): Graph {
   const gone = new Set(opts.extraFiles ?? []);
@@ -549,6 +666,19 @@ export function buildGraph(repoRoot: string, opts: BuildOptions = {}): Graph {
     const unresolved: string[] = [];
     for (const { target, via } of referencesIn(files, dirs, rel, source, aliases.aliasesFor(rel), graph.tests.has(rel) ? unresolved : undefined, packages)) addEdge(graph, target, rel, via);
     if (unresolved.length) graph.unresolved!.set(rel, unresolved);
+  }
+  const runnerTestFiles = new Set([...files].filter(isTestFile));
+  let rootScripts: Record<string, string> = {};
+  try {
+    const pkg = JSON.parse(readRepoFile(repoRoot, 'package.json', maxBytes) ?? 'null') as { scripts?: unknown } | null;
+    rootScripts = Object.fromEntries(Object.entries(pkg?.scripts && typeof pkg.scripts === 'object' && !Array.isArray(pkg.scripts) ? pkg.scripts : {}).filter((entry): entry is [string, string] => typeof entry[1] === 'string'));
+  } catch { rootScripts = {}; }
+  for (const rel of all) {
+    const base = path.posix.basename(rel);
+    if (base !== 'package.json' && !/^(?:GNUmakefile|Makefile|makefile)$/.test(base) && !/^\.github\/workflows\/[^/]+\.ya?ml$/.test(rel)) continue;
+    const source = readRepoFile(repoRoot, rel, maxBytes);
+    if (source === null) continue;
+    for (const test of runnerConfigTests(rel, source, runnerTestFiles, rootScripts)) addEdge(graph, rel, test, 'runner');
   }
   const rust = rustEdges(all, rel => readRepoFile(repoRoot, rel, maxBytes));
   for (const t of rust.tests) graph.tests.add(t);

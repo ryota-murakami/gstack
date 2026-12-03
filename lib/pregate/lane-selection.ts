@@ -249,6 +249,24 @@ const shown = (files: readonly string[]) => `${files.slice(0, 8).join(' ')}${fil
 function namerCoverage(ctx: PregateContext, graph: Graph, gone: ReadonlySet<string>, file: string): { suite: string[]; refused?: string } {
   const suite = new Set<string>();
   const uncovered = namedBy(ctx, file).filter(f => !gone.has(f)).filter(n => {
+    // A runner config that invokes the removed test needs explicit validation
+    // coverage. An incidental test that reads package.json or a workflow does
+    // not prove the stale script/target/run step, and another test the same
+    // script invokes is not run through the script by pregate.
+    const invokesRemoved = (graph.reverse.get(n) ?? []).some(e => e.from === file && e.via === 'runner');
+    if (invokesRemoved) {
+      const declaredCoverage = (target: string) => {
+        const found = new Set<string>();
+        for (const [glob, list] of Object.entries(ctx.config.dependencies ?? {})) {
+          if (!matchesAny([glob], target)) continue;
+          for (const test of list) if (graph.tests.has(test) && !gone.has(test)) found.add(test);
+        }
+        return found;
+      };
+      const declared = new Set([...declaredCoverage(n), ...declaredCoverage(file)]);
+      for (const test of declared) suite.add(test);
+      return declared.size === 0;
+    }
     const m = testsFor(graph, n, ctx.config.dependencies);
     for (const t of m.tests) suite.add(t);
     return !m.tests.length && !m.declaredNone;

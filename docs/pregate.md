@@ -375,6 +375,13 @@ Two stages with separate clocks, both printed:
   no lane, and a workspace-only Cargo.toml or Cargo.lock needs a `dependencies` entry),
   transitively through
   non-test files; deleted and renamed files select the tests that named them.
+  A `package.json` script, Makefile recipe or workflow `run:` step that directly
+  invokes a test through a recognised runner (`node --test`, `bun test`, pytest,
+  `python3 -m unittest`, vitest, jest and the other lane runners) also maps that
+  configuration file to the test, so editing the script, recipe or step runs the
+  test it invokes. Exact paths count, extensionless JS/TS paths and dotted
+  Python module names included; globs and variable expansions add no positive
+  edge and keep the ordinary fail-closed lane result.
   A removed test (a deleted one, or a rename's old name) that no remaining
   test selects owes no lane, and prints `removed (no lane owed): <path> —
   <why>` (the `lanes` detail adds `N removed path(s)`), when it is a JS, TS,
@@ -386,7 +393,11 @@ Two stages with separate clocks, both printed:
   the tests of each remaining non-Markdown file that mentions its name
   without the final extension anywhere (`alpha.test`, `test_alpha`:
   a path with or without the extension, or a dotted module), such as a curation list (`files naming it run: …`), and fails closed when
-  such a file has no test (`still named by …, which no test covers`). A removed
+  such a file has no test (`still named by …, which no test covers`). When the
+  naming file is a runner configuration whose script, recipe or run step invokes
+  the removed test, incidental configuration tests do not cover it: the removal
+  still fails closed unless a `dependencies` entry maps the runner configuration
+  or the removed test itself to a surviving validation test. A removed
   test that a remaining test already selects (through a `dependencies` entry, or a
   test that names its path) runs those files' tests too and fails closed the
   same way. A `dependencies` key in `.gstack/pregate.json`, or a listed test

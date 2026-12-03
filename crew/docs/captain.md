@@ -158,6 +158,18 @@ such decision with a plain-language explanation of every option: what it is, why
 matters, what each answer does, and what it costs. A gate code or a tool's result line
 alone is not an ask.
 
+A finding during the build that the approved plan did not foresee, and that changes
+whether its goal should or can be reached while the scope stays the same, is a decision
+that is the owner's. Two examples are a setting the plan turns on having been turned off
+on purpose, and the job turning out to be done already. The lane stops the part that
+depends on the answer, keeps every independent part moving, and brings the owner the
+decision in the ask format with its own recommendation. It neither does less than the
+plan without saying so nor finishes the affected part as written. Before that part
+resumes, the lane records the owner's exact words with `gstack-approvals add --ask
+"<what>" --words "<exact words>" --by "<owner> (via <controller>)" --scope "<what it
+covers>"`; a completed `/autoplan` run is not amended in place. If the answer changes
+scope, the new or changed scope gets its own plan and ask under Plan before build.
+
 A lane goes forward instead of stopping to fix. When one item goes bad (a page, a file,
 a test case, a line of a report), it sets that item aside, keeps the rest of the work
 moving, says in its next report what it set aside and why, and repairs the item

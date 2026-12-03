@@ -79,7 +79,11 @@ Homes are paths in the gstack checkout the lane checked at session start.
    `CONTROLLER`. Home: `crew/docs/captain.md` (The owner's device).
 
 10. **Keep going.** Come back only for new scope, a conflict with another owner, missing
-    access, or the owner's decision. Home: `crew/docs/captain.md` (Lane discipline).
+    access, or the owner's decision. A mid-build finding that defeats the approved plan's
+    premise while its scope stays the same (the setting was turned off on purpose, or the
+    job is already done) is the owner's decision: stop the affected part, keep independent
+    parts moving, and record the owner's answer before resuming it. Home:
+    `crew/docs/captain.md` (Lane discipline).
 
 11. **Guards before paid work.** Clear `GUARD_CHECKS` first. Home: `crew/docs/captain.md`
     (Lane discipline).

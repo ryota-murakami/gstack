@@ -132,6 +132,27 @@ describe('/captain skill', () => {
     expect(read('captain/templates/automation-flaky-pass.md')).toContain('never merge');
   });
 
+  test('a mid-build finding that defeats the approved plan premise is named as an owner decision', () => {
+    // Arrange
+    const doc = read('crew/docs/captain.md').replace(/\s+/g, ' ');
+    const crew = read('captain/templates/CREW.md').replace(/\s+/g, ' ');
+
+    // Act
+    const docRule = doc.slice(doc.indexOf('A finding during the build'), doc.indexOf('A lane goes forward instead'));
+    const crewRule = crew.slice(crew.indexOf('10. **Keep going.**'), crew.indexOf('11. **Guards before paid work.**'));
+
+    // Assert
+    expect(docRule).toContain('changes whether its goal should or can be reached while the scope stays the same');
+    expect(docRule).toContain('a setting the plan turns on having been turned off on purpose');
+    expect(docRule).toContain('the job turning out to be done already');
+    expect(docRule).toContain('stops the part that depends on the answer, keeps every independent part moving');
+    expect(docRule).toContain('gstack-approvals add --ask');
+    expect(docRule).toContain('a completed `/autoplan` run is not amended in place');
+    expect(crewRule).toContain('A mid-build finding that defeats the approved plan');
+    expect(crewRule).toContain('record the owner');
+    expect(crewRule).toContain('crew/docs/captain.md` (Lane discipline)');
+  });
+
   test('every copy of the plan-first exemptions names the two fix exemptions and the R65 no-review rule for other bug fixes', () => {
     for (const rel of ['crew/docs/captain.md', 'captain/SKILL.md', 'captain/templates/CREW.md', 'capy/skill/gstack/SKILL.md']) {
       const text = read(rel).replace(/\s+/g, ' ');

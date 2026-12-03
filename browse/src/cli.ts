@@ -523,6 +523,26 @@ export function proxyMismatchLines(flags: GlobalFlags, state: ServerState, env: 
 }
 
 /**
+ * Whether a healthy old-binary daemon may restart before the config-hash refusal when the
+ * only new setting is BROWSE_PROXY_URL=direct on macOS/Windows (#3454). The exception is
+ * deliberately narrow: a daemon with a proxy, an existing explicit-direct opt-out, a custom
+ * non-plain hash, headed/public-only config, or the current binary still takes the ordinary
+ * mismatch refusal, because restarting it would silently discard configuration the owner chose.
+ */
+export function shouldRestartForExplicitDirectUpgrade(
+  flags: Pick<GlobalFlags, 'proxyUrl' | 'headed' | 'explicitDirect' | 'publicOnly'>,
+  state: Pick<ServerState, 'binaryVersion' | 'configHash' | 'proxy' | 'proxyDirect'>,
+  currentVersion: string | null,
+  platform: NodeJS.Platform = process.platform,
+): boolean {
+  if (platform === 'linux' || !currentVersion || !state.binaryVersion || currentVersion === state.binaryVersion) return false;
+  if (!flags.explicitDirect || flags.proxyUrl || flags.headed || flags.publicOnly) return false;
+  if (state.proxy || state.proxyDirect) return false;
+  const plainHash = computeConfigHash({ proxyUrl: null, headed: false });
+  return !state.configHash || state.configHash === plainHash;
+}
+
+/**
  * The server env for this invocation's resolved proxy (#915); empty when
  * direct, except BROWSE_PROXY_URL=direct where that bypasses the system proxy
  * settings (#3440), so a daemon start or auto-restart carries the opt-out the
@@ -937,12 +957,14 @@ async function ensureServer(flags?: GlobalFlags): Promise<ServerState> {
   // page is busy, not dead, and killing it loses the session.
   const daemonPidAlive = Boolean(state?.pid && isProcessAlive(state.pid));
   if (state && (await isServerHealthy(state.port) || (daemonPidAlive && await probeHealthWithBackoff(state.port)))) {
+    const currentVersion = readVersionHash();
+    const restartForDirectUpgrade = flags ? shouldRestartForExplicitDirectUpgrade(flags, state, currentVersion) : false;
     // D2 daemon-mismatch check: existing daemon's configHash must match the
     // CLI's resolved hash. If --proxy or --headed are passed and the existing
     // daemon was started with different config, refuse with a `disconnect`
     // hint. No silent restart — that would drop tab state, cookies, and
     // logged-in sessions without warning.
-    if (desiredHash && state.configHash && state.configHash !== desiredHash) {
+    if (desiredHash && state.configHash && state.configHash !== desiredHash && !restartForDirectUpgrade) {
       refusePublicOnlyMismatch(state, flags);
       const proxyLines = flags && proxyMismatchLines(flags, state);
       if (proxyLines) {
@@ -961,7 +983,7 @@ async function ensureServer(flags?: GlobalFlags): Promise<ServerState> {
     // Same path: existing daemon is plain (no flags) but caller passes
     // --proxy/--headed. Refuse for the same reason — apply explicitly via
     // disconnect+reconnect.
-    if (desiredHash && !state.configHash && (flags?.proxyUrl || flags?.headed || flags?.explicitDirect || flags?.publicOnly)) {
+    if (desiredHash && !state.configHash && !restartForDirectUpgrade && (flags?.proxyUrl || flags?.headed || flags?.explicitDirect || flags?.publicOnly)) {
       refusePublicOnlyMismatch(state, flags);
       console.error(`[browse] existing daemon was started without --proxy/--headed${flags?.explicitDirect ? ' or BROWSE_PROXY_URL=direct' : ''}.`);
       console.error(`[browse] run 'browse disconnect' first to apply new flags.`);
@@ -969,7 +991,6 @@ async function ensureServer(flags?: GlobalFlags): Promise<ServerState> {
     }
 
     // Check for binary version mismatch (auto-restart on update)
-    const currentVersion = readVersionHash();
     if (currentVersion && state.binaryVersion && currentVersion !== state.binaryVersion) {
       console.error('[browse] Binary updated, restarting server...');
       await killServer(state.pid);
@@ -1463,7 +1484,7 @@ export function extractGlobalFlags(rawArgs: string[], env: NodeJS.ProcessEnv, pl
   // creds embedded (server reads BROWSE_PROXY_URL from env, which passes to
   // the child without ps-aux exposure).
   const publicOnly = publicOnlyFromEnv(env, publicOnlyFlag);
-  const proxy = resolveProxy(proxyUrl, env, publicOnly.on);
+  const proxy = resolveProxy(proxyUrl, env, publicOnly.on, platform);
   const direct = !proxy.url && explicitDirect(env, platform);
   if (publicOnly.on && headed) {
     throw new PublicOnlyConfigError('drop --headed, or run without --public-only and BROWSE_PUBLIC_ONLY', '--public-only cannot be combined with --headed yet');

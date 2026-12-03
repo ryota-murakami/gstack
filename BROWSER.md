@@ -1057,9 +1057,10 @@ where it came from, with credentials redacted.
   credentials for every scheme, and `\` in `http://` and `https://`
   credentials), or credentials that are not valid percent-encoding. A
   credential-free value with a path (`http://proxy.corp:3128/pac`) is refused
-  the same way, where it used to be read with the path dropped. `$B` connects directly (on Linux,
-  Chromium is told so and does not read the variable itself) instead of failing
-  every command. Fix: `export HTTPS_PROXY=http://host:port` (or `socks5://`),
+  the same way, where it used to be read with the path dropped. On Linux `$B`
+  connects directly (Chromium is told so and does not read the variable itself);
+  on macOS and Windows `$B` sets no proxy, so Chromium follows the system proxy
+  settings. It does this instead of failing every command. Fix: `export HTTPS_PROXY=http://host:port` (or `socks5://`),
   or set `BROWSE_PROXY_URL=direct` to silence the warning (on macOS and
   Windows that also makes Chromium bypass the system proxy settings). A bad `--proxy` or
   `BROWSE_PROXY_URL` is still an error, because those are explicit browse
@@ -1073,7 +1074,12 @@ where it came from, with credentials redacted.
   are), or match the daemon: unset the variable that differs, or on Linux set
   `BROWSE_PROXY_URL=direct` when the running daemon has no proxy (on macOS and
   Windows that opt-out is itself part of the daemon settings, so it only
-  matches a daemon started with it).
+  matches a daemon started with it). One upgrade exception applies: when an
+  older binary's otherwise plain macOS/Windows daemon meets a new binary whose
+  only added setting is `BROWSE_PROXY_URL=direct`, `$B` restarts that daemon
+  instead of making the first post-upgrade command refuse. A daemon with a
+  proxy, headed/public-only config, an existing direct opt-out or any other
+  custom settings still refuses rather than being replaced silently.
 
 **Stealth scope (Layer C, always on).** Every context — headless `launch`,
 `--headed`/`--proxy`, `handoff`, and the `useragent`/`viewport --scale`

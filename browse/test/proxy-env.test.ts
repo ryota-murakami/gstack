@@ -4,7 +4,7 @@
  */
 import { describe, expect, test } from 'bun:test';
 import { DIRECT_PROXY_ARG, computeConfigHash, directProxyLogLine, noProxyToChromiumRules, parseProxyConfig, resolveProxy, serverProxyEnv, withLoopbackBypass } from '../src/proxy-config';
-import { buildHeadedServerEnv, buildRestartEnv, extractGlobalFlags, proxyMismatchLines, withLoopbackNoProxy } from '../src/cli';
+import { buildHeadedServerEnv, buildRestartEnv, extractGlobalFlags, proxyMismatchLines, shouldRestartForExplicitDirectUpgrade, withLoopbackNoProxy } from '../src/cli';
 
 describe('resolveProxy precedence', () => {
   const env = {
@@ -143,6 +143,22 @@ describe('resolveProxy precedence', () => {
     }
   });
 
+  test('the unparseable-variable warning names the platform-specific directness outcome (#3454)', () => {
+    // Arrange
+    const env = { HTTPS_PROXY: 'ftp://proxy.corp:21' };
+
+    // Act
+    const linux = resolveProxy(null, env, false, 'linux');
+    const mac = resolveProxy(null, env, false, 'darwin');
+    const win = resolveProxy(null, env, false, 'win32');
+
+    // Assert
+    expect(linux.warning).toContain('so browse connects directly.');
+    expect(mac.warning).toContain('so browse sets no proxy, and Chromium follows the system proxy settings.');
+    expect(mac.warning).not.toContain('so browse connects directly.');
+    expect(win.warning).toContain('so browse sets no proxy, and Chromium follows the system proxy settings.');
+  });
+
   test('--proxy and BROWSE_PROXY_URL are explicit and still fail closed, scheme required', () => {
     expect(() => resolveProxy('proxy.corp:8080', {})).toThrow(/unsupported proxy scheme/);
     expect(() => resolveProxy(null, { BROWSE_PROXY_URL: 'proxy.corp:8080' })).toThrow(/unsupported proxy scheme/);
@@ -227,6 +243,60 @@ describe('server env carries the proxy source and bypass', () => {
     expect(buildHeadedServerEnv(extractGlobalFlags(['connect'], { BROWSE_PROXY_URL: 'direct' }, 'darwin')).BROWSE_PROXY_URL).toBe('direct');
     expect(buildHeadedServerEnv(extractGlobalFlags(['connect'], { BROWSE_PROXY_URL: 'direct' }, 'linux')).BROWSE_PROXY_URL).toBeUndefined();
     expect(buildHeadedServerEnv(extractGlobalFlags(['connect', '--proxy', 'http://p:1'], { BROWSE_PROXY_URL: 'direct' }, 'darwin')).BROWSE_PROXY_URL).toBe('http://p:1/');
+  });
+});
+
+describe('shouldRestartForExplicitDirectUpgrade (#3454)', () => {
+  const state = (extra: Record<string, unknown> = {}) => ({ pid: 1, port: 1, token: 't', startedAt: '', serverPath: '', mode: 'launched' as const, binaryVersion: 'old-build', ...extra });
+  const directFlags = (platform: NodeJS.Platform = 'darwin') => extractGlobalFlags(['text'], { BROWSE_PROXY_URL: 'direct' }, platform);
+
+  test('an old plain system-proxy daemon restarts when the only new config is BROWSE_PROXY_URL=direct on macOS', () => {
+    // Arrange
+    const plainHash = computeConfigHash({ proxyUrl: null, headed: false });
+
+    // Act
+    const restart = shouldRestartForExplicitDirectUpgrade(directFlags(), state({ configHash: plainHash }), 'new-build', 'darwin');
+
+    // Assert
+    expect(restart).toBe(true);
+  });
+
+  test('ensureServer evaluates the upgrade exception before the two config-hash refusals', async () => {
+    // Arrange
+    const src = await Bun.file(new URL('../src/cli.ts', import.meta.url)).text();
+    const start = src.indexOf('async function ensureServer(');
+
+    // Act
+    const ensure = src.slice(start, src.indexOf('\n  // BROWSE_NO_AUTOSTART', start));
+    const exception = ensure.indexOf('restartForDirectUpgrade');
+    const hashRefusal = ensure.indexOf('if (desiredHash && state.configHash');
+    const plainRefusal = ensure.indexOf('if (desiredHash && !state.configHash');
+    const versionRestart = ensure.indexOf('Binary updated, restarting server');
+
+    // Assert
+    expect(exception).toBeGreaterThan(-1);
+    expect(exception).toBeLessThan(hashRefusal);
+    expect(exception).toBeLessThan(plainRefusal);
+    expect(hashRefusal).toBeLessThan(versionRestart);
+  });
+
+  test('custom proxy, explicit-direct, same-version, Linux and non-direct sessions never take the upgrade exception', () => {
+    // Arrange
+    const plainHash = computeConfigHash({ proxyUrl: null, headed: false });
+    const customHash = computeConfigHash({ proxyUrl: 'http://proxy.example:3128', headed: false });
+
+    // Act
+    const cases = [
+      shouldRestartForExplicitDirectUpgrade(directFlags(), state({ configHash: plainHash, proxy: 'http://proxy.example:3128/' }), 'new-build', 'darwin'),
+      shouldRestartForExplicitDirectUpgrade(directFlags(), state({ configHash: plainHash, proxyDirect: true }), 'new-build', 'darwin'),
+      shouldRestartForExplicitDirectUpgrade(directFlags(), state({ configHash: plainHash, binaryVersion: 'new-build' }), 'new-build', 'darwin'),
+      shouldRestartForExplicitDirectUpgrade(directFlags('linux'), state({ configHash: plainHash }), 'new-build', 'linux'),
+      shouldRestartForExplicitDirectUpgrade(extractGlobalFlags(['text'], {}, 'darwin'), state({ configHash: plainHash }), 'new-build', 'darwin'),
+      shouldRestartForExplicitDirectUpgrade(directFlags(), state({ configHash: customHash }), 'new-build', 'darwin'),
+    ];
+
+    // Assert
+    expect(cases).toEqual([false, false, false, false, false, false]);
   });
 });
 

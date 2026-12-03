@@ -111,7 +111,7 @@ describe('E22: the mirror honours the Captain-named approvals directory', () => 
   const base = { GSTACK_CAPY: '1', HOME: home, GSTACK_STATE_ROOT: path.join(TMP, 'state') } as NodeJS.ProcessEnv;
   const at = (e: NodeJS.ProcessEnv) => { const l = locate({ cwd: ROOT, env: e, branch: 'lane-x' }); if ('code' in l) throw new Error(l.message); return l; };
 
-  test('no Captain drive: the private project-user folder; one Captain drive with approvals/: that directory; two: back to project-user; GSTACK_APPROVALS_DIR wins over both', () => {
+  test('no Captain drive: the private project-user folder; one Captain drive with approvals/: that directory; several Captain drives: back to project-user; GSTACK_APPROVALS_DIR wins over both', () => {
     expect(captainApprovalsDir(base)).toBeUndefined();
     expect(at(base)).toMatchObject({ mirror_source: 'project-user drive' });
     expect(at(base).mirror).toBe(path.join(drive, 'project-user-gstack-garry', 'approvals', at(base).slug, path.basename(at(base).file)));
@@ -120,6 +120,9 @@ describe('E22: the mirror honours the Captain-named approvals directory', () => 
     fs.mkdirSync(path.join(drive, 'captain-minder', 'approvals'));
     expect(captainApprovalsDir(base)).toBe(path.join(drive, 'captain-minder', 'approvals'));
     expect(at(base)).toMatchObject({ mirror_source: 'captain drive', mirror: path.join(drive, 'captain-minder', 'approvals', at(base).slug, path.basename(at(base).file)) });
+    fs.mkdirSync(path.join(drive, 'captain-other'), { recursive: true });
+    expect(captainApprovalsDir(base)).toBeUndefined();
+    expect(at(base)).toMatchObject({ mirror_source: 'project-user drive' });
     fs.mkdirSync(path.join(drive, 'captain-other', 'approvals'), { recursive: true });
     expect(captainApprovalsDir(base)).toBeUndefined();
     expect(at(base)).toMatchObject({ mirror_source: 'project-user drive' });

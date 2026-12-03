@@ -139,18 +139,21 @@ export function locate(o: { cwd: string; env: Env; branch?: string }): StoreLoca
 }
 
 /**
- * The approvals directory a Captain named for its crew: exactly one mounted Captain drive
- * (`~/.capy/drive/captain-*`) holding an `approvals/` directory. Two Captains with one each
- * is ambiguous, so neither is taken and the private project-user folder stays the mirror.
+ * The approvals directory a Captain named for its crew: one mounted Captain drive
+ * (`~/.capy/drive/captain-*`) holding an `approvals/` directory. When several Captain
+ * drives are mounted, a crew cannot tell which one controls this lane — even when only
+ * one has created `approvals/` yet — so neither is taken and the private project-user
+ * folder stays the mirror.
  */
 export function captainApprovalsDir(env: Env): string | undefined {
   if (env.GSTACK_CAPY !== '1') return undefined;
   const drive = path.join(env.HOME || os.homedir(), '.capy', 'drive');
-  let found: string[];
   try {
-    found = fs.readdirSync(drive).filter(d => d.startsWith('captain-')).map(d => path.join(drive, d, 'approvals')).filter(p => { try { return fs.statSync(p).isDirectory(); } catch { return false; } });
+    const captains = fs.readdirSync(drive).filter(d => d.startsWith('captain-'));
+    if (captains.length !== 1) return undefined;
+    const approvals = path.join(drive, captains[0]!, 'approvals');
+    return fs.statSync(approvals).isDirectory() ? approvals : undefined;
   } catch { return undefined; }
-  return found.length === 1 ? found[0] : undefined;
 }
 
 function readRows(file: string | undefined): ApprovalRow[] {

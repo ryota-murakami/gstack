@@ -1,0 +1,1 @@
+- **Approval mirrors no longer land in the wrong Captain drive:** when several Captain drives are mounted, `gstack-approvals` now treats the controlling drive as ambiguous even if only one has an `approvals/` folder yet, and keeps the lane's rows in the private project-user mirror instead of another crew's record.

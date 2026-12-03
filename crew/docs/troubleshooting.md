@@ -100,7 +100,8 @@ from "the record was lost with the old machine". `render` still prints the secti
 
 **Fix.** Run where the record lives, copy the rows back from the thread's report, or make
 a Drive mirror resolvable: `GSTACK_APPROVALS_DIR`, an `approvals/` directory in the one
-mounted Captain drive (`~/.capy/drive/captain-*/approvals`, readable by the whole crew), or one
+mounted Captain drive (`~/.capy/drive/captain-*/approvals`, readable by the whole crew; several
+mounted Captain drives are ambiguous and fall back), or one
 `~/.capy/drive/project-user-*` folder. `gstack-approvals path` prints which rule chose the mirror
 and, as `READ_ALSO:`, the other roots it still reads (a row mirrored before the Captain created
 `approvals/` stays visible).

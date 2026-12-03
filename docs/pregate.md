@@ -1553,7 +1553,9 @@ A carried lane prints `LANE: <label> carried run=<id>/<attempt> tests_ran=<n>`
 --label <label> --base <base> -- <command>`, which finds and verifies the run
 itself, so no caller hands it run ids or a test count: `source: "ci"`, its runs
 and profiles, the run's finish time as `ts`, bound to the clean tree), never a
-fictitious local run. `gstack-evidence check` grades it
+fictitious local run. When GitHub's `head_sha` index returns no run, the read
+falls back to the workflow's unfiltered list and filters client-side to the exact
+head, so a late-indexed run still carries. `gstack-evidence check` grades it
 like any row and names `source=ci runs=…`, so `finish`'s FRESH check and the
 24-hour age limit apply to the CI run's own time. The ledger stores a label
 with every character outside `A-Za-z0-9._-` turned into `_` (`pnpm lint` is

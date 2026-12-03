@@ -3320,11 +3320,13 @@ GitHub accepted the dispatch). It is never dispatched again blindly.
 run carrying the nonce, or marks the dispatch absent; only then does
 `train build --train <nonce>` dispatch it again, under the same nonce.
 
-On a train with `gates`, a workflow is sent at most twice per prefix. When
-neither send shows a run carrying the nonce, `train build` (and `train watch`)
-refuses with this code instead of sending a third: run `train doctor` (a
-run-name without the nonce is the usual cause), fix the workflow on the base
-branch, then build a new train.
+On a train with `gates`, a workflow is sent at most twice per prefix. An
+`absent` send is still re-read by nonce before the limit is applied, so a run
+GitHub indexed late is adopted instead of respent. When neither send shows a
+run carrying the nonce, `train build` (and `train watch`) refuses with this
+code instead of sending a third: run `train doctor` (a run-name without the
+nonce is the usual cause), fix the workflow on the base branch, then build a
+new train.
 
 <a id="queue-train-waiting"></a>
 ### `QUEUE_TRAIN_WAITING`

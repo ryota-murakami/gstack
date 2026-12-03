@@ -50,6 +50,22 @@ describe('dispatch recovery and status', () => {
     expect(trainJson(fx, nonce).attempts).toEqual(['a1', 'a2']);
   }, 180_000);
 
+  test('train status re-reads an absent dispatch and adopts its late-indexed run (#5011)', () => {
+    const fx = make();
+    const { nonce } = twoPrTrain(fx, { silent: true });
+    expect(queue(fx, ['train', 'status', '--train', nonce]).out).toContain('ATTEMPT: a1 gate state=absent');
+    const train = trainJson(fx, nonce);
+    fx.write(d => {
+      d.runs.push({ databaseId: 901, workflow: 'evals.yml', headBranch: train.branch, headSha: train.head, status: 'completed', conclusion: 'success', url: 'https://example.invalid/runs/901', event: 'workflow_dispatch', displayTitle: `E2E Evals [eval-bg ${nonce}]`, inputs: { nonce }, run_attempt: 1 });
+      d.artifacts[901] = {};
+    });
+    const status = queue(fx, ['train', 'status', '--train', nonce]);
+    expect(status.status, status.err + status.out).toBe(EXIT.ok);
+    expect(status.out).toContain('ATTEMPT: a1 gate state=dispatched nonce=' + nonce + ' run=901');
+    expect(trainJson(fx, nonce).state).toBe('gate-pending');
+    expect(dispatches(fx, 'evals.yml').length).toBe(1);
+  }, 180_000);
+
   test('train status on a clean state root rebuilds the records from refs/notes/gstack-trains and spends nothing', () => {
     const fx = make();
     const { nonce } = twoPrTrain(fx);

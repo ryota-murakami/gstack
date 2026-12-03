@@ -513,9 +513,20 @@ export function ghRunDeps(repo: string, repoRoot: string): RunDeps {
   const json = <T>(p: string): T => JSON.parse(gh(['api', p]));
   // Every page, one JSON value per line: a veto or a required job past the first 100 entries must still be seen.
   const all = <T>(p: string, key: string): T[] => gh(['api', '--paginate', p, '--jq', `.${key}[]`]).split('\n').filter(Boolean).map(l => JSON.parse(l) as T);
+  /** One unpaginated list page: the late-index fallback is best-effort and must not walk a repository's whole Actions history. */
+  const page = <T>(p: string, key: string): T[] => {
+    const parsed = JSON.parse(gh(['api', p])) as Record<string, unknown>;
+    return Array.isArray(parsed[key]) ? parsed[key] as T[] : [];
+  };
   return {
     run: id => json<ApiRun>(`repos/${repo}/actions/runs/${id}`),
-    runsForHead: (workflow, sha) => all<ApiRun>(`repos/${repo}/actions/workflows/${workflow}/runs?head_sha=${sha}&per_page=100`, 'workflow_runs'),
+    runsForHead: (workflow, sha) => {
+      const filtered = all<ApiRun>(`repos/${repo}/actions/workflows/${workflow}/runs?head_sha=${sha}&per_page=100`, 'workflow_runs');
+      if (filtered.length) return filtered;
+      // GitHub's head_sha index can lag behind a completed run (the 2026-12-02 Actions incident, #5011). The unfiltered
+      // workflow list still carries it; filtering here keeps the exact-head rule without trusting a caller-supplied id.
+      return page<ApiRun>(`repos/${repo}/actions/workflows/${workflow}/runs?per_page=100`, 'workflow_runs').filter(r => r.head_sha === sha);
+    },
     // A long rerun attempt's 100-job page can outlast a proxy's ~10 s cutoff (GST-2215): read 50 per page, and after a 5xx read the whole list once more at 25. A failed page throws, so a partial list never counts.
     jobs: (id, attempt) => {
       const read = (n: number) => all<ApiJob>(`repos/${repo}/actions/runs/${id}/attempts/${attempt}/jobs?per_page=${n}`, 'jobs');

@@ -32,7 +32,7 @@ import type { CommandGate, TrainGate, WorkflowsGate } from '../../lib/ship-polic
 import { git, type QueueFailure } from './ship-queue-gate';
 import { execFor, repoSlug } from './ship-queue-train-github';
 import {
-  attemptsOf, listTrains, loadTrain, nowIso, queueRoot, trainDir, trainFile,
+  attemptsOf, listTrains, loadTrain, nowIso, queueRoot, trainDir, trainFile, workflowAdoptionCandidates,
   type AttemptRecord, type GateOutcome, type GatedPrefix, type GenericVerdict, type TrainPrefix, type TrainRecord, type TrainSlot,
 } from './ship-queue-train-record';
 import { effect, outFailed, outOk, outPending, outRefused, prsArgs, save, type TrainEnv, type TrainOut } from './ship-queue-train';
@@ -430,12 +430,13 @@ export async function advanceGeneric(env: TrainEnv, t: TrainRecord, lines: strin
 
 /** Settle unconfirmed workflow dispatches by nonce (found, or absent so the next build re-sends the same nonce); an interrupted command run is absent. */
 function reconcile(env: TrainEnv, slug: string, t: TrainRecord): void {
-  for (const a of attemptsOf(t)) {
-    if (a.state !== 'dispatching' && a.state !== 'unknown') continue;
-    if (a.workflow === 'command') {
-      if (commandLive(a, env.train.gates?.[a.gate ?? -1])) continue;
-      a.state = 'absent'; effect(t, `command run ${a.id} was interrupted; it runs again`); save(env, t, a); continue;
-    }
+  const all = attemptsOf(t);
+  for (const a of all) {
+    if (a.workflow !== 'command' || (a.state !== 'dispatching' && a.state !== 'unknown')) continue;
+    if (commandLive(a, env.train.gates?.[a.gate ?? -1])) continue;
+    a.state = 'absent'; effect(t, `command run ${a.id} was interrupted; it runs again`); save(env, t, a);
+  }
+  for (const a of workflowAdoptionCandidates(all)) {
     const runs = listDispatchRuns(a.workflow, execFor(env.ctx), slug, 100);
     if (!runs) continue;
     const hit = runForNonce(runs, a.nonce);

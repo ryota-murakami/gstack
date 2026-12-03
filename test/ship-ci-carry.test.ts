@@ -27,7 +27,7 @@ const runs = (f: ShipFx, name: string) => { const p = path.join(f.root, name); r
 const at = (minutesAgo: number) => new Date(Date.now() - minutesAgo * 60_000).toISOString();
 
 /** One run of free.yml at HEAD (id 7 unless named), green with a tree.json naming HEAD's tree, unless overridden. */
-function world(f: ShipFx, over: { run?: Record<string, unknown>; tree?: Record<string, unknown>; others?: Array<Record<string, unknown>>; jobs?: Array<{ name: string; conclusion: string | null }>; attempts?: Record<string, Array<{ name: string; conclusion: string | null }>> } = {}): void {
+function world(f: ShipFx, over: { run?: Record<string, unknown>; tree?: Record<string, unknown>; others?: Array<Record<string, unknown>>; jobs?: Array<{ name: string; conclusion: string | null }>; attempts?: Record<string, Array<{ name: string; conclusion: string | null }>>; hideHeadShaFilter?: boolean } = {}): void {
   const head = f.git('rev-parse', 'HEAD').stdout.trim();
   const tree = f.git('rev-parse', 'HEAD^{tree}').stdout.trim();
   const run = { id: 7, run_attempt: 1, status: 'completed', conclusion: 'success', event: 'workflow_dispatch', head_sha: head, path: '.github/workflows/free.yml', created_at: at(20), run_started_at: at(20), updated_at: at(5), repository: { full_name: 'fx/fx' }, head_repository: { full_name: 'fx/fx' }, ...over.run };
@@ -36,6 +36,7 @@ function world(f: ShipFx, over: { run?: Record<string, unknown>; tree?: Record<s
     jobs: { 7: (over.jobs ?? [{ name: 'suite', conclusion: 'success' }]).map(j => ({ ...j, completed_at: at(5) })), 9: [{ name: 'suite', conclusion: 'failure', completed_at: at(1) }],
       ...Object.fromEntries(Object.entries(over.attempts ?? {}).map(([k, js]) => [k, js.map(j => ({ ...j, completed_at: at(5) }))])) },
     trees: { 7: { run_id: 7, run_attempt: 1, event: run.event, sha: head, ...(run.event === 'pull_request' ? { head_sha: head } : {}), tree, files: ['test/a.test.ts', 'test/b.test.ts'], tests: 12, os: 'Linux', ...over.tree } },
+    ...(over.hideHeadShaFilter ? { hideHeadShaFilter: true } : {}),
   };
   const file = path.join(f.root, 'world.json');
   fs.writeFileSync(file, JSON.stringify(w));
@@ -88,6 +89,16 @@ describe('Step 5 lanes: CI carry and the tree cache', () => {
     const other = preflight(f, [`free=${FREE} `]).stdout;
     expect(other).not.toContain('CI_CARRY');
     expect(lane(other, 'free')).not.toContain('carried');
+  });
+
+  // Value: protects=GitHub's head_sha index lagging behind a completed run does not strand record-ci: the unfiltered workflow list,
+  //   filtered client-side to the exact head, finds the same run (#5011); fails_when=record-ci depends only on the head_sha query;
+  //   seam=fake gh whose filtered list is empty while its unfiltered list is complete
+  test('record-ci finds a run GitHub indexed late through the unfiltered workflow list (#5011)', () => {
+    const f = fx();
+    world(f, { hideHeadShaFilter: true });
+    const rec = f.run(path.join(BIN, 'gstack-evidence'), ['record-ci', '--label', 'free', '--base', 'main', '--', FREE]);
+    expect([rec.status, rec.stderr]).toEqual([0, expect.stringContaining('tests_ran=2 unit=files log=- source=ci runs=7/1')]);
   });
 
   // Value: protects=a CI-sourced ledger row exists only for a run gstack-evidence record-ci found and verified itself (/ship pass 1 red-team#1);

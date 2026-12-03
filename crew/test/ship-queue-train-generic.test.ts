@@ -18,7 +18,7 @@ import { pushMatchesPrefix, workflowFacts } from '../lib/ship-queue-train-init';
 import { fixesBaseRedCases } from '../lib/ship-queue-train-cli';
 import type { TrainSlot } from '../lib/ship-queue-train-record';
 import { BASE_POLICY, cleanup } from '../../test/helpers/restamp-fixture';
-import { line, nonceOf, openPr, queue, readyReceipt, repoKey, shippedBody, trainFixture, trainJson, TRAIN_POLICY, type TrainFixture } from '../../test/helpers/ship-queue-train-fixture';
+import { dispatches, line, nonceOf, openPr, queue, readyReceipt, repoKey, shippedBody, trainFixture, trainJson, TRAIN_POLICY, type TrainFixture } from '../../test/helpers/ship-queue-train-fixture';
 import { runBin } from '../../test/helpers/restamp-fixture';
 
 const WORKFLOWS_GATE = { kind: 'workflows', workflows: ['ci.yml'], required_jobs: ['ci.yml/test', 'ci.yml/lint'] };
@@ -574,6 +574,40 @@ describe('a workflows gate and a command gate together (round-2 High 3)', () => 
 });
 
 describe('review pass 1 voices: dispatch bound, lease, output tail, post-merge checks', () => {
+  test('a late-indexed absent workflow run is re-adopted before the two-send limit refuses (#5011)', () => {
+    const { fx, pins } = genericTrain();
+    fx.write(d => { d.rules['ci.yml'] = { silent: true } as never; });
+    const nonce = nonceOf(queue(fx, ['train', 'build', '--prs', pins]).out);
+    expect(nonce).not.toBe('');
+    expect(queue(fx, ['train', 'status', '--train', nonce]).out).toContain('state=absent');
+    queue(fx, ['train', 'build', '--train', nonce]);
+    expect(queue(fx, ['train', 'status', '--train', nonce]).out).toContain('state=absent');
+    const before = dispatches(fx, 'ci.yml').length;
+    const train = trainJson(fx, nonce);
+    const attempts = train.attempts.map((id: string) => JSON.parse(fs.readFileSync(path.join(fx.state, 'ship-queue', 'trains', nonce, 'attempts', `${id}.json`), 'utf8')));
+    const latest = new Map<string, any>();
+    for (const a of attempts) latest.set(a.nonce, a);
+    fx.write(d => {
+      for (const [i, a] of [...latest.values()].entries()) {
+        const prefix = train.gated[a.prefixes[0]];
+        const id = 900 + i;
+        d.runs.push({ databaseId: id, workflow: a.workflow, headBranch: a.ref, headSha: prefix.commit, status: 'completed', conclusion: 'success', url: `https://example.invalid/runs/${id}`, event: 'workflow_dispatch', displayTitle: `ci.yml [eval-bg ${a.nonce}]`, inputs: { nonce: a.nonce }, run_attempt: 1 });
+        d.artifacts[id] = {};
+      }
+    });
+    const resumed = queue(fx, ['train', 'build', '--train', nonce]);
+    expect(resumed.status, resumed.err + resumed.out).toBe(EXIT.ok);
+    expect(resumed.err).not.toContain('(QUEUE_TRAIN_DISPATCH_UNKNOWN)');
+    expect(dispatches(fx, 'ci.yml').length).toBe(before);
+    const verdict = queue(fx, ['train', 'verdict', '--train', nonce]);
+    expect(verdict.status, verdict.err + verdict.out).toBe(EXIT.ok);
+    expect(verdict.out).toContain('VERDICT: GREEN train ' + nonce);
+    const after = train.attempts.map((id: string) => JSON.parse(fs.readFileSync(path.join(fx.state, 'ship-queue', 'trains', nonce, 'attempts', `${id}.json`), 'utf8')));
+    for (const nonceGroup of new Set(after.map((a: any) => a.nonce))) {
+      expect(after.filter((a: any) => a.nonce === nonceGroup).map((a: any) => a.state).sort()).toEqual(['absent', 'completed']);
+    }
+  }, 300_000);
+
   test('a workflow dispatch no run ever adopts is sent twice per prefix, then watch stops on QUEUE_TRAIN_DISPATCH_UNKNOWN', () => {
     const { fx, pins } = genericTrain();
     fx.write(d => { d.rules['ci.yml'] = { silent: true } as never; });

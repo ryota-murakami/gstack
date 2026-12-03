@@ -1,0 +1,1 @@
+- **Late-indexed GitHub Actions runs are recovered instead of respent:** merge trains now re-read `absent` workflow attempts by nonce and adopt the run when GitHub catches up, and `record-ci` falls back from the empty `head_sha` query to the unfiltered workflow list filtered client-side to the exact head.

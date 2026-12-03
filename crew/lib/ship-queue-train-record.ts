@@ -237,6 +237,22 @@ export function attemptsOf(train: TrainRecord): AttemptRecord[] {
   return train.attempts.map(id => loadAttempt(train.nonce, id)).filter((a): a is AttemptRecord => !!a);
 }
 
+/**
+ * Workflow attempts still worth looking up by nonce. A retry deliberately reuses the first send's nonce, so only the
+ * newest attempt of that nonce is recoverable; the older send stays absent history and is never adopted beside it.
+ * `absent` is included because GitHub's Actions index can admit the run after the train already gave up on it (#5011).
+ */
+export function workflowAdoptionCandidates(all: readonly AttemptRecord[]): AttemptRecord[] {
+  const out: AttemptRecord[] = [];
+  const seen = new Set<string>();
+  for (const a of [...all].reverse()) {
+    if (a.workflow === 'command' || seen.has(a.nonce)) continue;
+    seen.add(a.nonce);
+    if (a.state === 'dispatching' || a.state === 'unknown' || a.state === 'absent') out.unshift(a);
+  }
+  return out;
+}
+
 /** Every train of this repository, newest first. */
 export function listTrains(repoKeys: RepoKeys): TrainRecord[] {
   const dir = path.join(queueRoot(), 'trains');

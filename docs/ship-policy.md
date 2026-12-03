@@ -917,9 +917,11 @@ gstack-ship-queue train verdict --train <nonce>
 
 `status` never spends. When a dispatch was attempted but its run never showed
 up (`QUEUE_TRAIN_DISPATCH_UNKNOWN`), it lists the workflow's dispatch runs and
-either adopts the run carrying the nonce or marks the dispatch `absent`; only
-an absent dispatch is sent again, by `train build --train <nonce>`, under the
-same nonce. `verdict` reads the run, its record and the `full_gate_check`
+either adopts the run carrying the nonce or marks the dispatch `absent`. An
+`absent` dispatch is re-read on later status, build and verdict steps too, so
+a run GitHub indexed late is adopted without another send; only a still-absent
+dispatch is sent again, by `train build --train <nonce>`, under the same nonce.
+`verdict` reads the run, its record and the `full_gate_check`
 check: `GREEN` only for a complete census bound to the train nonce, head and
 tree; `QUEUE_TRAIN_PENDING` while it runs; `QUEUE_TRAIN_INCOMPLETE` for INFRA
 or INCOMPLETE panels, unbound, partial or cancelled shards, a slice killed

@@ -32,7 +32,7 @@ import { WAVE_TRIGGER, checkWavePin } from './ship-queue-wave';
 import { advanceGeneric, baseRedAdmission, bindTrainReceipt, gatedChain, genericNext } from './ship-queue-train-gate';
 import { asRun, execFor, newestBranchRun, prInfo, remoteBranchSha, repoSlug, runView, checkRun } from './ship-queue-train-github';
 import {
-  TERMINAL_STATES, activeFreeze, attemptsOf, listTrains, loadBisect, loadReady, loadTrain, nowIso, persist, rebuildFromNotes, repoIdentity, trainFile,
+  TERMINAL_STATES, activeFreeze, attemptsOf, listTrains, loadBisect, loadReady, loadTrain, nowIso, persist, rebuildFromNotes, repoIdentity, trainFile, workflowAdoptionCandidates,
   type AttemptPurpose, type AttemptRecord, type TrainRecord, type TrainSlot,
 } from './ship-queue-train-record';
 
@@ -617,14 +617,16 @@ export function trainStatus(ctx: QueueContext, o: { train?: string }): TrainOut 
   const exec = execFor(ctx);
   for (const t of trains) {
     lines.push(...describe(t));
+    const adoptable = new Set(workflowAdoptionCandidates(attemptsOf(t)).map(a => a.id));
     for (const a of attemptsOf(t)) {
-      if (slug && a.workflow !== 'command' && (a.state === 'dispatching' || a.state === 'unknown')) {
+      if (slug && a.workflow !== 'command' && adoptable.has(a.id)) {
         const runs = listDispatchRuns(a.workflow, exec, slug, 100);
         const hit = runs ? runForNonce(runs, a.nonce) : null;
         if (runs) {
           a.state = hit ? 'dispatched' : 'absent';
           a.run = hit ? asRun(hit) : null;
-          if (t.state === 'dispatch-unknown') t.state = hit ? (a.purpose === 'bisect' ? 'red' : 'gate-pending') : 'dispatch-absent';
+          if (hit && (t.state === 'dispatch-unknown' || t.state === 'dispatch-absent')) t.state = a.purpose === 'bisect' ? 'red' : 'gate-pending';
+          else if (t.state === 'dispatch-unknown') t.state = 'dispatch-absent';
           effect(t, `status reconciled ${a.id} (nonce ${a.nonce}): ${hit ? `run ${hit.databaseId}` : 'absent'}`);
           save(env, t, a);
         }

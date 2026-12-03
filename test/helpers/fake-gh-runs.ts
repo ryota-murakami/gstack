@@ -14,6 +14,8 @@ export interface FakeWorld {
   logs?: Record<string, string>;
   /** Once `marker` exists, the next run read writes `content` to `file` (a working-tree edit inside a run recheck). */
   editWhenArmed?: { marker: string; file: string; content: string };
+  /** GitHub's head_sha index is behind: the filtered workflow list is empty, while the unfiltered list still has the run (#5011). */
+  hideHeadShaFilter?: boolean;
 }
 
 /** The stub body for shipFixture's gh(): run this file with the world beside it. */
@@ -36,7 +38,9 @@ if (import.meta.main) {
       if (e && fs.existsSync(e.marker)) fs.writeFileSync(e.file, e.content);
       process.stdout.write(JSON.stringify(run));
     } else if ((m = /\/actions\/workflows\/([^/]+)\/runs$/.exec(route!))) {
-      lines(world.runs.filter(r => r.head_sha === q.get('head_sha') && r.path === `.github/workflows/${m![1]}`));
+      const runs = world.runs.filter(r => (q.get('head_sha') ? !world.hideHeadShaFilter && r.head_sha === q.get('head_sha') : true) && r.path === `.github/workflows/${m![1]}`);
+      if (a.includes('--paginate')) lines(runs);
+      else process.stdout.write(JSON.stringify({ total_count: runs.length, workflow_runs: runs }));
     } else if ((m = /\/actions\/runs\/(\d+)\/attempts\/(\d+)\/jobs$/.exec(route!))) {
       lines(world.jobs[`${m[1]}/${m[2]}`] ?? world.jobs[m[1]!] ?? []);
     } else if ((m = /\/actions\/jobs\/(\d+)\/logs$/.exec(route!))) {

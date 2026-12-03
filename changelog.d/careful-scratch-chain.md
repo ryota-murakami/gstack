@@ -1,0 +1,1 @@
+- **Fewer false recursive-delete prompts in scratch loops:** `/careful` now recognizes a recursive delete whose target is derived through variables from a once-assigned `/tmp` or `/var/tmp` root, or from `mktemp`, while still asking when the chain is reassigned, read, looped over, scoped in a subshell or conditional branch, or too deep to prove.

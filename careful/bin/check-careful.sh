@@ -205,6 +205,123 @@ _careful_find_tmpvars() {
 }
 _careful_is_tmpvar() { case "$_TMPVARS" in *" $1 "*) return 0 ;; esac; return 1; }
 
+# A scratch-derived variable chain (#5036) is resolved only when the variable is
+# assigned once in the outer command, never reassigned by a loop or read, and not
+# assigned inside a subshell or a conditional branch. Values are only variable
+# references plus literal path characters; recursion stops after four references.
+_careful_simple_assignment() {
+  local name="$1" re
+  re="(^|[[:space:];&|(])${name}=(\"[^\"[:space:];&|()${_BT}]*\"|'[^'[:space:];&|()${_BT}]*'|[^[:space:];&|()\"'${_BT}]+)([[:space:];&|)]|\$)"
+  _SA=""; _SAOK=0
+  [[ $CMD_MEDIUM =~ $re ]] || return 1
+  _careful_strip "${BASH_REMATCH[2]}"
+  _SA="$_S"; _SAOK=1
+  return 0
+}
+
+_careful_assignment_scoped_bad() {
+  local name="$1" re m prefix po pc w cw hadf=0 casere
+  re="(^|[[:space:];&|(])${name}=(\"[^\"[:space:];&|()${_BT}]*\"|'[^'[:space:];&|()${_BT}]*'|[^[:space:];&|()\"'${_BT}]+)([[:space:];&|)]|\$)"
+  [[ $CMD_MEDIUM =~ $re ]] || return 0
+  m="${BASH_REMATCH[0]}"
+  case "$m" in '('*) return 0 ;; esac
+  prefix="${CMD_MEDIUM%%"$m"*}"
+  po="${prefix//[^(]/}"; pc="${prefix//[^)]/}"
+  [ "${#po}" -le "${#pc}" ] || return 0
+  casere="(^|[[:space:];&|(])case[[:space:]]"
+  [[ ! $CMD_MEDIUM =~ $casere ]] || return 0
+  case $- in *f*) hadf=1 ;; esac
+  set -f
+  local ifstk="" scanprefix="$prefix"
+  scanprefix="${scanprefix//;/ }"; scanprefix="${scanprefix//&/ }"; scanprefix="${scanprefix//|/ }"
+  scanprefix="${scanprefix//(/ }"; scanprefix="${scanprefix//)/ }"
+  for w in $scanprefix; do
+    cw="$w"
+    case "$cw" in
+      if) ifstk="0$ifstk" ;;
+      then|else|elif) case "$ifstk" in ?*) ifstk="1${ifstk#?}" ;; esac ;;
+      fi) ifstk="${ifstk#?}" ;;
+    esac
+  done
+  [ "$hadf" -eq 1 ] || set +f
+  case "$ifstk" in *1*) return 0 ;; esac
+  return 1
+}
+
+_careful_assignment_stable() {
+  local name="$1" r="$CMD_MEDIUM" c=0 ra fr rr
+  ra="(^|[[:space:];&|(])${name}[+]?="
+  while [[ $r =~ $ra ]]; do c=$((c + 1)); r="${r#*"${BASH_REMATCH[0]}"}"; done
+  [ "$c" -eq 1 ] || return 1
+  ! _careful_var_mutated "$name" && ! _careful_assignment_scoped_bad "$name"
+}
+
+_careful_var_mutated() {
+  local name="$1" fr rr
+  fr="(^|[[:space:];&|(])for[[:space:]]+${name}([[:space:];&|)]|\$)"
+  [[ ! $CMD_MEDIUM =~ $fr ]] || return 0
+  rr="(^|[[:space:];&|(])read([^;&|${_NL}]*)[[:space:]]${name}([[:space:];&|)]|\$)"
+  [[ $CMD_MEDIUM =~ $rr ]]
+}
+
+_careful_is_loopvar() {
+  local name="$1" re
+  re="(^|[[:space:];&|(])for[[:space:]]+${name}[[:space:]]"
+  [[ $CMD_MEDIUM =~ $re ]]
+}
+
+_careful_expand_chain() {
+  local text="$1" depth="$2" out="" c ref matched rxbraced='^\$\{([A-Za-z_][A-Za-z0-9_]*)\}' rxplain='^\$([A-Za-z_][A-Za-z0-9_]*)'
+  _EC=""; _ECOK=0
+  while [ -n "$text" ]; do
+    ref=""; matched=""
+    if [[ $text =~ $rxbraced ]]; then ref="${BASH_REMATCH[1]}"; matched="${BASH_REMATCH[0]}"
+    elif [[ $text =~ $rxplain ]]; then ref="${BASH_REMATCH[1]}"; matched="${BASH_REMATCH[0]}"
+    fi
+    if [ -n "$ref" ]; then
+      text="${text:${#matched}}"
+      if _careful_expand_name "$ref" $((depth + 1)); then
+        out="$out$_EN"
+      else
+        # Once the scratch root is proven, a leftover loop variable in the rest
+        # of the path cannot move the target outside that root in the shapes
+        # this resolver accepts.
+        case "$out" in
+          /tmp/*|/var/tmp/*|/private/tmp/*|/private/var/tmp/*) _careful_is_loopvar "$ref" && out="$out\$$ref" || return 1 ;;
+          *) return 1 ;;
+        esac
+      fi
+      continue
+    fi
+    c="${text:0:1}"
+    case "$c" in [A-Za-z0-9_./@%+=,:~-]) out="$out$c" ;; *) return 1 ;; esac
+    text="${text:1}"
+  done
+  _EC="$out"; _ECOK=1
+  return 0
+}
+
+_careful_expand_name() {
+  local name="$1" depth="$2"
+  _EN=""; _ENOK=0
+  [ "$depth" -le 4 ] || return 1
+  if _careful_is_tmpvar "$name"; then
+    ! _careful_var_mutated "$name" || return 1
+    _EN="\$$name"; _ENOK=1; return 0
+  fi
+  _careful_assignment_stable "$name" || return 1
+  _careful_simple_assignment "$name" || return 1
+  _careful_expand_chain "$_SA" "$depth" || return 1
+  _EN="$_EC"; _ENOK=1
+  return 0
+}
+
+_careful_chain_rooted() {
+  local x="$1" rx='^[$][{]?([A-Za-z_][A-Za-z0-9_]*)[}]?(/|$)'
+  [[ $x =~ $_RX_TMP ]] && return 0
+  [[ $x =~ $rx ]] && _careful_is_tmpvar "${BASH_REMATCH[1]}"
+}
+
 # A $VAR-led word: _R is the word with VAR's value from an assignment in the
 # same command, or the word unchanged with _RISK guarded (${VAR:?}) or
 # unguarded (an unset VAR turns "$VAR/" into "/").
@@ -218,6 +335,10 @@ _careful_resolve() {
     local again="(^|[[:space:];&|(])${name}=.*[[:space:];&|(]${name}="
     if [[ $CMD_MEDIUM =~ $again ]]; then _RISK=unguarded; return 0; fi
     _R="$_S$rest"
+    return 0
+  fi
+  if _careful_expand_name "$name" 1 && _careful_chain_rooted "$_EN"; then
+    _R="$_EN$rest"
     return 0
   fi
   if [ -n "$guard" ]; then _RISK=guarded; else _RISK=unguarded; fi

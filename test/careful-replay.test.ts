@@ -185,6 +185,29 @@ const RULE_CASES: Array<[string, Decision, Tree]> = [
   ['npx wrangler d1 execute db --command="DROP TABLE users"', 'ask', 'clean'],
 ];
 
+// #5036: a variable derived from a once-assigned /tmp or /var/tmp variable is the same scratch delete
+// the inline spelling already allows. Reassignment, loops over the variable itself, reads, subshells,
+// conditional branches and chains past four references stay unproven and ask.
+const SCRATCH_CHAIN_CASES: Array<[string, string, Decision, Tree]> = [
+  ['a scratch variable chain inside a loop', 'S=/var/tmp/dev/job-abc; for m in a b; do D=$S/m-$m; rm -rf $D; done', 'allow', 'clean'],
+  ['a braced scratch variable reference', 'S=/tmp/job; D=${S}/x; rm -rf "$D"', 'allow', 'clean'],
+  ['a chain ending at mktemp', 'T=$(mktemp -d); D=$T/m; rm -rf "$D"', 'allow', 'clean'],
+  ['a nested scratch chain', 'S=/var/tmp/job; A=$S/a; D=$A/b; rm -rf $D', 'allow', 'clean'],
+  ['a nested scratch chain at the depth cap', 'S=/var/tmp/job; B=$S/a; A=$B/b; D=$A/c; rm -rf $D', 'allow', 'clean'],
+  ['a reassigned chain variable', 'S=/var/tmp/job; D=$S/m; D=/srv/x; rm -rf $D', 'ask', 'clean'],
+  ['a loop-reassigned chain variable', 'S=/var/tmp/job; D=$S/m; for D in x; do rm -rf $D; done', 'ask', 'clean'],
+  ['a read-reassigned chain variable', 'S=/var/tmp/job; D=$S/m; read D; rm -rf $D', 'ask', 'clean'],
+  ['a loop-reassigned mktemp root', 'T=$(mktemp -d); D=$T/m; for T in x; do rm -rf $D; done', 'ask', 'clean'],
+  ['a compact conditional branch spelling', 'S=/var/tmp/job; if true;then D=$S/m;fi; rm -rf $D', 'ask', 'clean'],
+  ['a chain variable assigned in a subshell', 'S=/var/tmp/job; (D=$S/m); rm -rf $D', 'ask', 'clean'],
+  ['a chain variable assigned in a conditional branch', 'S=/var/tmp/job; if true; then D=$S/m; fi; rm -rf $D', 'ask', 'clean'],
+  ['a chain variable assigned in an outer conditional branch', 'S=/var/tmp/job; if true; then if true; then x; fi; D=$S/m; fi; rm -rf $D', 'ask', 'clean'],
+  ['a non-loop variable left unresolved in the path', 'S=/var/tmp/job; D=$S/$X; rm -rf $D', 'ask', 'clean'],
+  ['a chain past four references', 'A=/var/tmp/job; B=$A/a; C=$B/b; D=$C/c; E=$D/d; rm -rf $E', 'ask', 'clean'],
+  ['an unresolved chain root', 'D=$S/m; rm -rf $D', 'ask', 'clean'],
+  ['a chain to a non-scratch root', 'S=/srv/job; D=$S/m; rm -rf $D', 'ask', 'clean'],
+];
+
 // GST-3190: the command-parsing gaps a second read found after #4513. Every row but the controls decided differently
 // at 55aaa6c4; [item, command, expected, tree].
 const PARSER_CASES: Array<[string, string, Decision, Tree]> = [
@@ -493,6 +516,10 @@ describe('harmless scratch deletes no longer ask', () => {
 
 describe('each new rule, with negative controls', () => {
   test.each(RULE_CASES)('%s -> %s (%s tree)', (command, expected, tree) => {
+    expect(decide(command, tree).decision).toBe(expected);
+  });
+
+  test.each(SCRATCH_CHAIN_CASES)('%s: %s -> %s (%s tree)', (_item, command, expected, tree) => {
     expect(decide(command, tree).decision).toBe(expected);
   });
 

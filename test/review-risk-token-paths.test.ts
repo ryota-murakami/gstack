@@ -23,6 +23,9 @@ const BENIGN: Record<string, string[]> = {
   'scripts/ui/token.gd': GODOT_TOKENS,
   'design-tokens.json': ['{ "color": { "primary": "#ff6a00" }, "space": { "md": 12 } }'],
   'ui/tokens.css': [':root { --color-primary: #ff6a00; --space-md: 12px; }'],
+  'brand/tokens/swatches.html': ['<table><tr><td>#ff6a00</td></tr></table>'],
+  'design/tokens/palette.svg': ['<svg><rect fill="#ff6a00" /></svg>'],
+  'docs/tokens/README.md': ['# Swatches\n\nThe primary color is #ff6a00.'],
 };
 /** Built at run time so the credential scan never reads a key-shaped literal in this file. */
 const fakePat = () => ['ghp', '_', 'x7Qm2Lp9Vr4Tn8Kw3Hs6', 'Jd1Fz5Bc0YaUe4Gq'].join('');
@@ -58,7 +61,7 @@ describe('GST-1350: a token-named file is a secret path only on secret-shaped co
 
   // Value: protects=a token file that carries a credential still gets the secret class and the gate class;
   //   fails_when=the content check misses a key-shaped value on an added or a removed line; seam=matchRisk + classifyDiff
-  test.each(['scripts/ui/token.gd', 'ui/tokens.css'])('%s holding a secret-shaped value stays secret and gate', p => {
+  test.each(['scripts/ui/token.gd', 'ui/tokens.css', 'brand/tokens/swatches.html'])('%s holding a secret-shaped value stays secret and gate', p => {
     const line = `const API_TOKEN := "${fakePat()}"`;
     expect(risk(p, [...BENIGN[p]!, line]).get('secret')).toBe('secret path: ' + p);
     expect(matchRisk({ codePaths: [p], added: {}, removed: { [p]: [line] }, scopeAuth: false }).has('secret')).toBe(true);
@@ -79,9 +82,12 @@ describe('GST-1350: a token-named file is a secret path only on secret-shaped co
 
   // Value: protects=a token-named style or engine file whose lines cannot be read (binary, no text) fails closed to a secret path;
   //   fails_when=an empty line set reads as benign; seam=matchRisk
-  test('a token-named style or engine file with no readable lines stays secret', () => {
+  test('a token-named style, markup, vector, prose or engine file with no readable lines stays secret', () => {
     expect(risk('scripts/ui/token.gd', []).has('secret')).toBe(true);
     expect(matchRisk({ codePaths: ['ui/tokens.css'], scopeAuth: false }).has('secret')).toBe(true);
+    expect(matchRisk({ codePaths: ['brand/tokens/swatches.html'], scopeAuth: false }).has('secret')).toBe(true);
+    expect(matchRisk({ codePaths: ['design/tokens/palette.svg'], scopeAuth: false }).has('secret')).toBe(true);
+    expect(matchRisk({ codePaths: ['docs/tokens/README.md'], scopeAuth: false }).has('secret')).toBe(true);
   });
 
   // Value: protects=a dotenv template holds no secrets by convention; fails_when=.env.example raises the secret class on its name; seam=matchRisk

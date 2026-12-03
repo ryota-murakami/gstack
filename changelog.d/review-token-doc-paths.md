@@ -1,0 +1,1 @@
+- **Review risk checks recognize token-bearing markup and documentation files:** design-token secret scanning now covers HTML, SVG, Markdown, and MDX paths as well as stylesheets, while keeping ordinary documentation examples from counting as leaked secrets.

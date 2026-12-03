@@ -1,0 +1,1 @@
+- **Clearer issue-triage and troubleshooting runbooks:** the docs now include a daily issue-intake sweep template and cadence, explain how `/spec` can file into another repository or fall back to paste-ready output, and document the draft-to-ready workaround for a gate-sweep job whose steps are green while GitHub still marks it in progress.

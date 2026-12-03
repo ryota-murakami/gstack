@@ -128,7 +128,11 @@ own private files:
 
 Then file, substituting the three printed names. `gstack-post` scans the exact title
 and body it sends (Phase 4 edits can introduce content the 4.5b scan never saw, and the
-issue is world-readable) and passes both to `gh` as arguments:
+issue is world-readable) and passes both to `gh` as arguments. To file into another
+repository your team owns, run the `gstack-post` call below with `GH_REPO=owner/name`
+set in its environment (or run `gh repo set-default owner/name` in a checkout of that
+repository first). When neither route can publish there, do not file into the current
+repository as a substitute; use the paste fallback below and name the intended repository.
 
 ```bash
 REDACT_FILE="$(git rev-parse --show-toplevel 2>/dev/null || pwd)/.gstack/tmp/<redact-file-name>"

@@ -501,6 +501,18 @@ repository's own statement of these steps is
 Why: the owner, 2026-11: "i want us to rewrite / run our own review on all bug fixes
 because i don't trust contributor code!"
 
+## The daily issue-intake sweep
+
+A scheduled automation starts one lane a day with the
+[issue-intake prompt](../../captain/templates/automation-issue-triage.md). The lane reads
+[docs/triage.md](../../docs/triage.md), gives every new outside issue its first reply
+within 48 hours and its verdict within 7 days, and brings any case the rules do not settle
+to the controller. It never closes an issue the maintainer intends to fix, never closes one
+only for age, and never comments under the owner's personal GitHub identity. On Capy, create
+it with the automation tool, scheduled in the owner's timezone and running as a thread in the
+crew; without Capy, the maintainer or local crew controller runs the same prompt on the same
+daily cadence.
+
 ## The READY contract
 
 The field table is in the `/captain` skill; the block shape, the optional lines and the

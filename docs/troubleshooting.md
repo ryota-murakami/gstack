@@ -2749,6 +2749,21 @@ the commit range or paths the command reads, then rerun. Report a repeat on a
 normal-sized repository to the gstack maintainers with the command the line
 names.
 
+<a id="gate-sweep-job-stuck"></a>
+### A gate-sweep run's steps are green but the job stays `in_progress`
+
+**Meaning.** GitHub Actions sometimes keeps a job or run marked `in_progress`
+after every step has completed. Cancelling or rerunning that run can be refused,
+and newer Actions runs queue behind it. The green steps do not prove the sweep
+is finished: the gate or land step still waits on GitHub's run status.
+
+**Fix.** Convert the promotion PR to draft, then back to ready for review. That
+starts a fresh gate-sweep run; use the fresh run. Leave the dead run alone — it
+can remain listed as queued or in progress. If the fresh run is green but land
+still waits on the dead one, report it with both run URLs. Whether the sweep or
+land step may treat a run whose steps are all complete as finished, rather than
+waiting on GitHub's job status, is a product decision that report should settle.
+
 ## Design skills
 
 <a id="design-not-available"></a>

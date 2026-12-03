@@ -98,3 +98,13 @@ Community pull requests follow
 [How a contributor's PR lands](../CONTRIBUTING.md#how-a-contributors-pr-lands); a
 closed PR gets the same courtesy as a closed issue: a comment saying why and
 what supersedes it.
+
+## Who runs intake, and how often
+
+On Capy, the Captain schedules one daily issue-intake lane with
+[`captain/templates/automation-issue-triage.md`](../captain/templates/automation-issue-triage.md).
+The lane reads this page, gives every new outside issue its first reply inside 48 hours
+and its verdict inside 7 days, and reports anything the rules do not settle to the
+controller. Without Capy, the maintainer or a local crew controller runs the same prompt
+on the same daily cadence (a local scheduled job or a manual daily crew lane); the cadence
+and bot-identity rule do not change.

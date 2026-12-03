@@ -833,6 +833,43 @@ describe('capy skill: a checkout more than 24 hours behind origin (R75)', () => 
     expect(fresh.run(['--check', '--for', 'autoplan']).last).toBe(`gstack: ok 1.0.1 for=autoplan behind=1 stale=none fix=${rerun}`);
   });
 
+  // Value: protects=a checkout whose oldest missing commit is over seven days old tells the owner to rebuild a Capy Setup snapshot,
+  // while the existing 24h lane-facing stale note stays unchanged; fails_when=the owner action disappears or fires at only 25h;
+  // why_new=#4338; seam=C's commit date; no_claim=whether this particular machine image really came from a snapshot (the note is conditional)
+  test('169 hours behind: --check adds a conditional Setup snapshot rebuild owner action; 25 hours does not', () => {
+    // Arrange
+    const stale = behindBy(169);
+    const recent = behindBy(25);
+
+    // Act
+    const staleCheck = stale.run(['--check', '--for', 'autoplan']);
+    const recentCheck = recent.run(['--check', '--for', 'autoplan']);
+
+    // Assert
+    expect(staleCheck.stdout).toContain('gstack-capy-session: owner action — the oldest commit this checkout lacks is 169h old (over 7d); if this machine comes from a Setup snapshot, rebuild the snapshot after the checkout fast-forwards');
+    expect(staleCheck.stdout).toContain('gstack-capy-session: stale: the oldest commit this checkout lacks is 169h old (over 24h); run the fix before the first workflow');
+    expect(recentCheck.stdout).not.toContain('rebuild the snapshot');
+  });
+
+  // Value: protects=the snapshot rebuild note is not shown for an intentional pin or a shared review-voice checkout, neither of which is evidence
+  // that the machine's own Setup snapshot is stale; fails_when=the conditional owner action over-reports; why_new=#4338 negative controls; seam=env;
+  // no_claim=an unreasoned pin (it is still treated as a stale machine image because --check never moves it)
+  test('169 hours behind: a recorded pin and a shared review-voice checkout suppress the snapshot rebuild owner action', () => {
+    // Arrange
+    const pinned = behindBy(169);
+    const shared = behindBy(169);
+
+    // Act
+    const pinnedCheck = pinned.run(['--check', '--for', 'autoplan'], { GSTACK_CAPY_SELF_UPGRADE: 'off', GSTACK_PIN_REASON: 'bisecting a regression at this revision' });
+    const sharedCheck = shared.run(['--check', '--for', 'review-voice']);
+
+    // Assert
+    expect(pinnedCheck.stdout).toContain('stale=169h (pinned: bisecting a regression at this revision)');
+    expect(pinnedCheck.stdout).not.toContain('rebuild the snapshot');
+    expect(sharedCheck.stdout).toContain("stale=169h (shared checkout: the lane's install moves it)");
+    expect(sharedCheck.stdout).not.toContain('rebuild the snapshot');
+  });
+
   // Value: protects=the daily upgrade happens only at a workflow boundary: a run holding a fresh workflow lease, or a live eval run (gstack-detach's eval
   // lock), skips it even for a stale checkout with an unreasoned pin; fails_when=a /ship, review or eval run has gstack moved under it; why_new=R75 adds
   // a forced path that must not bypass the in-run markers; seam=gstack-lease and flock on the eval lock; no_claim=leases of other machines

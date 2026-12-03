@@ -171,6 +171,12 @@ there is refused with the usual `--for <skill>` fix.
    `revision` and install mode applies the floor as above. A `--for review-voice` reader gets
    `stale=<h>h (shared checkout: the lane's install moves it)` and only reports
    it. With `GSTACK_UPDATE_CHANNEL=stable` nothing is measured against main.
+   When that oldest missing commit is more than seven days old, `--check` also
+   prints a conditional owner action. If the machine came from a Setup snapshot,
+   rebuild the snapshot after the checkout fast-forwards. The fast-forward still
+   fixes the lane immediately; the owner action exists because every fresh
+   machine baked from the same snapshot would otherwise pay the same catch-up
+   cost again. A recorded pin and a shared review-voice checkout do not print it.
 4. When the fetch fails (offline), the bootstrapper says `remote minimum
    unknown (fetch failed)` and checks the local install only; it never claims
    the minimum, and nothing is fast-forwarded. With no successful fetch in 24

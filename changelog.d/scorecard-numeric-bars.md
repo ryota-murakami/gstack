@@ -1,0 +1,1 @@
+- **Factory-scorecard bars are machine-checkable:** the recommended-harness scorecard now gives numeric targets for merge cadence, capped review passes, cancelled gates, known-cost coverage, and self-plumbing share, so automation no longer has to interpret words like “several” or “few”.

@@ -275,6 +275,14 @@ describe('factory-scorecard: recorded window', () => {
     expect(csv[1]).toStartWith('"acme/widgets","2026-10-19T12:00:00.000Z","2026-10-26T12:00:00.000Z","merged","Merged PRs","3 (crew 2, outside 1)"');
   });
 
+  test('the bars automation reads are numeric (#4336)', () => {
+    expect(BENCHMARKS.merged).toContain('at least 3 merges a day');
+    expect(BENCHMARKS.review_passes).toContain('at most 10% of PRs at the cap');
+    expect(BENCHMARKS.gates).toContain('cancelled under 1%');
+    expect(BENCHMARKS.cost_per_merge).toContain('100% of runs');
+    expect(BENCHMARKS.plumbing).toContain('at most 20% of merged PRs');
+  });
+
   test('--gate-event any keeps non-dispatch runs and drops the event filter from the query', () => {
     // Value: protects=gateEvent null counts every completed gate run and omits event= from the runs query; fails_when=the null branch filters or the query keeps event=; why_new=only the default dispatch path was covered; seam=none; no_claim=live GitHub query semantics
     const fx = fixture();

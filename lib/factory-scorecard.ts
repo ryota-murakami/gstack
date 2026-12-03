@@ -442,17 +442,17 @@ const usd = (n: number) => `$${n.toFixed(2)}`;
 
 /** What one of the best software factories would show on each line; the honest comparison lives in crew/docs/recommended-harness.md. */
 export const BENCHMARKS: Record<string, string> = {
-  merged: 'several merges a day, every day; outside contributions land in the same week',
+  merged: 'at least 3 merges a day, every day; outside contributions land within 7 days',
   lead_time: 'median under 24h, p90 under 3 days (DORA elite: change lead time under a day)',
   ready_to_merge: 'under 2h from READY to merge; every merged PR carries a READY comment',
-  review_passes: 'median 1 pass, few at the cap (a pass that finds nothing blocking is the exit; a PR at the cap ships with what is left named in the PR body)',
-  gates: 'green on 95%+ of runs, cancelled near 0, cost known for every run',
-  cost_per_merge: 'known, stable or falling week over week',
+  review_passes: 'median 1 pass, at most 10% of PRs at the cap (a pass that finds nothing blocking is the exit; a PR at the cap ships with what is left named in the PR body)',
+  gates: 'green on 95%+ of runs, cancelled under 1%, cost known for 100% of runs',
+  cost_per_merge: 'cost known for 100% of runs, stable or falling week over week',
   red_train: 'under 5% of trains red (each red train costs a bisect and a rebuild)',
   flaky: '0 repeat cases; under 1 flaky case per 10 gates; free retries under 1% of runs',
   issues: 'closed >= opened over the window; nothing severe older than a week',
   releases: 'at least one tagged release a week, on schedule',
-  plumbing: 'a small share that falls over time: most merges change the product, not the tooling that builds it',
+  plumbing: 'at most 20% of merged PRs and falling over time: most merges change the product, not the tooling that builds it',
 };
 
 export function scorecardRows(card: Scorecard): ScorecardRow[] {

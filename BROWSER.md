@@ -1005,7 +1005,8 @@ first one set wins:
 Whatever `$B` resolves is what Chromium gets, explicitly: a proxy is passed
 as `--proxy-server=<url>`, and a direct connection as
 `--proxy-server=direct://`. On Linux, Chromium launched without a proxy
-switch reads `HTTPS_PROXY`, `HTTP_PROXY` and `ALL_PROXY` itself, so every
+switch reads `HTTPS_PROXY`, `HTTP_PROXY` and `ALL_PROXY` itself, plus the
+`auto_proxy` PAC mechanism and `SOCKS_SERVER`/`SOCKS_VERSION`, so every
 direct connection there carries the switch: with `BROWSE_PROXY_URL=direct`
 (or an unparseable variable, below) a set variable is ignored, and to use
 one, name it through steps 1-5. Earlier releases left Chromium to read those
@@ -1035,10 +1036,13 @@ is read as `http://host:port` (port 80 when none is given). For `host:port`
 that is what Chromium's own environment reader took it as, so a value
 Chromium on Linux used to pick up by itself now reaches the same proxy
 through `$B`; `user:pass@host:port` follows curl's reading and is newly
-proxied, because Chromium rejects any proxy spec with a userinfo. On macOS and
-Windows such a value is now a configured proxy too, where it used to be
-ignored with a warning in favour of the system proxy settings. `--proxy` and
-`BROWSE_PROXY_URL` still require the scheme.
+proxied, because Chromium rejects any proxy spec with a userinfo. A slash-less
+value that starts with an unsupported proxy-like scheme (`socks4:`,
+`socks:`, `ftp:`, `ws:` or `wss:`) is not mistaken for credentials; it warns
+as an unsupported scheme instead. On macOS and Windows such a value is now a
+configured proxy too, where it used to be ignored with a warning in favour of
+the system proxy settings. `--proxy` and `BROWSE_PROXY_URL` still require the
+scheme.
 
 `socks5h://` is treated as `socks5://`, because Chromium's SOCKS5 already
 resolves names through the proxy. `NO_PROXY` (or `no_proxy`) is translated to
@@ -1073,7 +1077,10 @@ where it came from, with credentials redacted.
   are), or match the daemon: unset the variable that differs, or on Linux set
   `BROWSE_PROXY_URL=direct` when the running daemon has no proxy (on macOS and
   Windows that opt-out is itself part of the daemon settings, so it only
-  matches a daemon started with it).
+  matches a daemon started with it). When the session paired that opt-out with
+  a parseable standard proxy variable, the remedy names both variables to
+  unset, because unsetting only `BROWSE_PROXY_URL` would reveal the proxy and
+  refuse again.
 
 **Stealth scope (Layer C, always on).** Every context — headless `launch`,
 `--headed`/`--proxy`, `handoff`, and the `useragent`/`viewport --scale`

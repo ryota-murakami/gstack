@@ -324,7 +324,13 @@ export function directProxyLogLine(env: NodeJS.ProcessEnv, platform: NodeJS.Plat
   if (!forcesDirect(env, platform)) {
     return `[browse] [proxy] none: system proxy settings (Chromium's default on ${platform}; BROWSE_PROXY_URL=direct connects directly)`;
   }
-  const ignored = platform === 'linux' ? STANDARD_PROXY_VARS.filter(name => env[name]) : ['the system proxy settings'];
+  const ignored = platform === 'linux'
+    ? [
+        ...STANDARD_PROXY_VARS.filter(name => env[name]),
+        ...(env.auto_proxy ? ['auto_proxy'] : []),
+        ...(env.SOCKS_SERVER ? ['SOCKS_SERVER', ...(env.SOCKS_VERSION ? ['SOCKS_VERSION'] : [])] : []),
+      ]
+    : ['the system proxy settings'];
   return `[browse] [proxy] none: direct connection (${DIRECT_PROXY_ARG}${ignored.length ? `; ignoring ${ignored.join(', ')}` : ''})`;
 }
 
@@ -337,12 +343,12 @@ export function directProxyLogLine(env: NodeJS.ProcessEnv, platform: NodeJS.Plat
  * it had and `http:/host:3128` reads as it always did; parseProxyConfig
  * then rejects any path, query or fragment, so no part of a password can
  * land outside the redacted userinfo.
- * A userinfo that opens with a known scheme (`https:bob@host:3128`, the
- * slash-less spelling the URL parser reads as an `https://` URL with user
- * `bob`) is a scheme, not credentials, so it is excluded too.
+ * A userinfo that opens with a proxy-like scheme (`https:bob@host:3128`, or
+ * the slash-less unsupported `socks4:bob:pw@host:1080` shape) is a scheme,
+ * not credentials, so it is excluded too (#3456).
  */
 const SCHEMELESS_PROXY_RE = /^(?:[^/\\?#@\s]+@)?(?:\[[0-9a-f:.]+\]|(?=[^:]*[a-z.])[^/\\?#@\s:[\]]+)(?::\d+)?$/i;
-const LEADING_SCHEME_RE = /^(?:https?|socks5h?):/i;
+const LEADING_SCHEME_RE = /^(?:https?|socks(?:4a?|5h?)?|ftp|wss?):/i;
 
 /**
  * Resolve the proxy for this invocation (#915). Env URLs go through

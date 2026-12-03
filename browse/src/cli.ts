@@ -510,7 +510,19 @@ export function proxyMismatchLines(flags: GlobalFlags, state: ServerState, env: 
   const variable = sameProxy ? 'NO_PROXY' : fromEnv(flags.proxySource) ? flags.proxySource : state.proxySource ?? 'BROWSE_PROXY_URL';
   const remedies = [`run 'browse stop' to restart the daemon with this session's proxy settings`];
   if (state.proxy) remedies.push(`or run this session with the daemon's ${variable} so the settings match`);
-  else if (flags.explicitDirect && !state.proxyDirect) remedies.push(`or unset BROWSE_PROXY_URL to use the running daemon with the system proxy settings`);
+  else if (flags.explicitDirect && !state.proxyDirect) {
+    // Removing only BROWSE_PROXY_URL can expose a standard proxy variable and cause a second mismatch (#3456).
+    const withoutDirect = { ...env };
+    delete withoutDirect.BROWSE_PROXY_URL;
+    let fallback: ReturnType<typeof resolveProxy> | null = null;
+    try {
+      fallback = resolveProxy(null, withoutDirect);
+    } catch {
+      // A proxy hidden by direct may become invalid once revealed; the mismatch refusal must still render.
+    }
+    const alsoUnset = fallback?.url && fallback.source ? ` and ${fallback.source}` : '';
+    remedies.push(`or unset BROWSE_PROXY_URL${alsoUnset} to use the running daemon with the system proxy settings`);
+  }
   else if (state.proxyDirect || platform === 'linux') remedies.push(`or set BROWSE_PROXY_URL=direct to use the running daemon without a proxy`);
   else remedies.push(`or unset ${variable} to use the running daemon with the system proxy settings`);
   return [

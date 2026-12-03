@@ -131,6 +131,21 @@ describe('resolveProxy precedence', () => {
     expect(a.redactedProxyUrl).toBe(b.redactedProxyUrl);
   });
 
+  test('a slash-less unsupported scheme with credentials warns instead of becoming an HTTP proxy (#3456)', () => {
+    // Arrange
+    const values = ['socks4:bob:pw@proxy.corp:1080', 'socks:bob:pw@proxy.corp:1080', 'ftp:bob:pw@proxy.corp:21', 'ws:bob:pw@proxy.corp:80'];
+
+    // Act
+    const resolved = values.map(value => resolveProxy(null, { HTTPS_PROXY: value }));
+
+    // Assert
+    for (const [index, proxy] of resolved.entries()) {
+      expect(proxy.url, values[index]).toBeNull();
+      expect(proxy.warning, values[index]).toContain('unsupported proxy scheme');
+    }
+    expect(resolveProxy(null, { HTTPS_PROXY: 'bob:pw@proxy.corp:8080' }).url).toBe('http://bob:pw@proxy.corp:8080/');
+  });
+
   test('a standard variable that does not parse even as http:// warns and falls back to direct, without echoing it', () => {
     const cred = ['user', 'secret@'].join(':');
     for (const value of [`ftp://${cred}proxy.corp:21`, `http://${cred}proxy.corp:99999`, `${cred}proxy.corp:notaport`, `http://${cred}:8080`]) {
@@ -263,6 +278,29 @@ describe('proxyMismatchLines', () => {
     expect(lines[0]).toContain('(HTTPS_PROXY differs)');
     expect(lines[2]).toBe('  session: no proxy');
     expect(lines[3]).toContain("or run this session with the daemon's HTTPS_PROXY");
+  });
+
+  test('an explicit direct plus HTTPS_PROXY session gets a remedy that cannot loop into a second refusal (#3456)', () => {
+    // Arrange
+    const env = { BROWSE_PROXY_URL: 'direct', HTTPS_PROXY: 'http://proxy.example:3128' };
+
+    // Act
+    const lines = proxyMismatchLines(extractGlobalFlags(['text'], env, 'darwin'), state(), env, 'darwin')!;
+
+    // Assert
+    expect(lines[0]).toContain('(BROWSE_PROXY_URL differs)');
+    expect(lines[3]).toBe("fix: run 'browse stop' to restart the daemon with this session's proxy settings, or unset BROWSE_PROXY_URL and HTTPS_PROXY to use the running daemon with the system proxy settings.");
+  });
+
+  test('a direct session hiding invalid proxy credentials still renders the mismatch refusal (#3456)', () => {
+    // Arrange
+    const env = { BROWSE_PROXY_URL: 'direct', HTTPS_PROXY: 'http://user:pass@proxy.example:3128', BROWSE_PROXY_USER: 'other' };
+
+    // Act
+    const lines = proxyMismatchLines(extractGlobalFlags(['text'], env, 'darwin'), state(), env, 'darwin')!;
+
+    // Assert
+    expect(lines[3]).toContain('or unset BROWSE_PROXY_URL to use the running daemon with the system proxy settings');
   });
 
   test('an explicit direct session meeting a system-proxy daemon (macOS/Windows) names BROWSE_PROXY_URL and offers stop or unset (#3440)', () => {

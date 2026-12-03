@@ -249,6 +249,18 @@ describe('directProxyLogLine (#3440 item 8)', () => {
     expect(line).toBe('[browse] [proxy] none: direct connection (--proxy-server=direct://; ignoring HTTPS_PROXY, all_proxy)');
   });
 
+  test('a Linux direct connection names auto_proxy and SOCKS variables Chromium would otherwise consume (#3456)', () => {
+    // Arrange
+    const env = { auto_proxy: 'http://wpad.corp/wpad.dat', SOCKS_SERVER: 'proxy.corp:1080', SOCKS_VERSION: '5', HTTPS_PROXY: 'http://proxy.corp:3128' };
+
+    // Act
+    const line = directProxyLogLine(env, 'linux');
+
+    // Assert
+    expect(line).toBe('[browse] [proxy] none: direct connection (--proxy-server=direct://; ignoring HTTPS_PROXY, auto_proxy, SOCKS_SERVER, SOCKS_VERSION)');
+    expect(directProxyLogLine({ SOCKS_VERSION: '5' }, 'linux')).toBe('[browse] [proxy] none: direct connection (--proxy-server=direct://)');
+  });
+
   test('an explicit direct on macOS or Windows names the system proxy settings, never variables Chromium did not read', () => {
     const line = directProxyLogLine({ HTTPS_PROXY: 'http://b:2', BROWSE_PROXY_URL: 'direct' }, 'win32');
     expect(line).toBe('[browse] [proxy] none: direct connection (--proxy-server=direct://; ignoring the system proxy settings)');
